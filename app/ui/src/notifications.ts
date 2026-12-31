@@ -17,7 +17,7 @@ export const events: { value: NotifyEvent; label: string; hint: string }[] = [
   { value: 'failed', label: 'Lauf gescheitert', hint: 'Backup, Restore oder Probe-Restore. Was zusammen scheitert, kommt als eine Meldung.' },
   { value: 'overdue', label: 'Backup überfällig', hint: '3 Stunden nach der geplanten Zeit noch kein neues Backup, oder der Backup-Ordner fehlt.' },
   { value: 'recovered', label: 'Läuft wieder', hint: 'Erster Erfolg nach einem gemeldeten Problem.' },
-  { value: 'restored', label: 'Restore fertig', hint: 'Eine Datenbank ist wiederhergestellt.' },
+  { value: 'restored', label: 'Restore fertig', hint: 'Eine Datenbank oder Dateien eines Buckets sind wiederhergestellt.' },
 ];
 /** What the server takes. Without a secret it keeps the one it has. */
 export const inputOf = (c: Channel) => ({ kind: c.kind, name: c.name, settings: c.settings, secret: null as string | null, events: c.events, summary: c.summary, paused: c.paused });

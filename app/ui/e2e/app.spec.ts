@@ -95,7 +95,7 @@ test('from the setup to a restored database', async ({ page }) => {
   expect((await file).suggestedFilename()).toMatch(/^backupall-.*\.csv$/);
 
   await page.getByRole('link', { name: 'Übersicht' }).click();
-  await expect(page.getByTestId('states')).toHaveText(/Aktuell\s*2\s*Fehlgeschlagen\s*0\s*Überfällig\s*0\s*Ohne Backup\s*2/);
+  await expect(page.getByTestId('states')).toHaveText(/Aktuell\s*2\s*Fehlgeschlagen\s*0\s*Überfällig\s*0\s*Nicht gesichert\s*2/);
   await expect(page.getByRole('region', { name: 'Zu tun' })).toContainText('kopie und shelf');
   await expect(page.getByRole('region', { name: 'Nächste Läufe' })).toContainText('Nächtlich');
   const night = page.getByRole('region', { name: 'Letzte 24 Stunden' });

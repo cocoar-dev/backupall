@@ -124,8 +124,8 @@ async function start() {
       <p v-if="!content.folders.length && !content.files.length" class="muted none">{{ search ? 'Nichts gefunden.' : 'Hier ist nichts.' }}</p>
       <p v-if="content.more" class="muted none">{{ content.more }} weitere werden nicht angezeigt. Die Suche grenzt ein.</p>
     </div>
-    <CoarDialogFooter class="foot">
-      <span class="muted grow">{{ what }}</span>
+    <p class="muted">{{ what }}</p>
+    <CoarDialogFooter>
       <CoarButton v-if="picked.size" variant="ghost" @click="picked = new Map()">Auswahl aufheben</CoarButton>
       <CoarButton variant="secondary" icon-start="download" @click="download(zip)">Als ZIP</CoarButton>
       <CoarButton icon-start="archive-restore" :disabled="!servers.length" @click="putting = true">Zurücklegen…</CoarButton>
@@ -144,6 +144,5 @@ async function start() {
 .number { text-align: right; }
 .name { overflow-wrap: anywhere; min-width: 160px; }
 .none { padding: 12px 4px; }
-.foot { flex-wrap: wrap; }
-.foot .grow, .crumbs { flex-basis: 180px; }
+.crumbs { flex-basis: 180px; }
 </style>

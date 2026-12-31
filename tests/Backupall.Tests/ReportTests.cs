@@ -10,10 +10,11 @@ public sealed class ReportTests
     private static Run Backup(string start, string status = "ok", string database = "shop", int seconds = 60, long bytes = 100, string? schedule = "1", string? message = null, string kind = "backup") =>
         new(0, kind, 1, "Quelle", database, status, "schedule", At(start), At(start), status == "running" ? null : At(start).AddSeconds(seconds), bytes, message, null, schedule);
 
-    private static async Task Store(World world, string at, string database = "shop", long size = 100, string server = "quelle") => await world.Catalog.Add(new()
+    private static async Task Store(World world, string at, string database = "shop", long size = 100, string server = "quelle", bool bucket = false) => await world.Catalog.Add(new()
     {
         Id = world.Catalog.NewId(server, database, At(at)), ServerKey = server, ServerName = "Quelle", Database = database, CreatedAt = At(at), Trigger = "schedule", ToolMajor = 18, Seconds = 90, RolePasswords = true,
-        Facts = new()
+        Bucket = bucket ? new(1, size, 1, 0, 0, size, []) : null,
+        Facts = bucket ? null : new()
         {
             ServerVersion = "18.1", ServerMajor = 18, Superuser = "postgres", Owner = "postgres", Encoding = "UTF8", LocaleProvider = "libc", Collate = "C", Ctype = "C", Size = size, Tables = 1,
             Extensions = [], Roles = [], Settings = [],
@@ -127,14 +128,15 @@ public sealed class ReportTests
         world.Db.AddServer(new(0, "speicher", "Speicher", "192.0.2.10", 443, "x", "", 1, null, null, Server.S3));
         await Store(world, "2026-05-01T22:30Z", size: 10);
         await Store(world, "2026-05-03T01:30Z", size: 20);
-        await Store(world, "2026-05-03T02:00Z", "bilder", 1000, "speicher");
+        await Store(world, "2026-05-03T02:00Z", "bilder", 1000, "speicher", bucket: true);
         var snapshots = world.Get<Snapshots>();
-        long[] Total(string from, string to) => world.Db.Snapshots(Day(from), Day(to)).GroupBy(s => s.Day).Select(g => g.Sum(s => s.Bytes)).ToArray();
+        // What a bucket takes today is measured, see BucketTests.
+        long[] Total(string from, string to) => world.Db.Snapshots(Day(from), Day(to)).Where(s => s.Kind == Server.Postgres).GroupBy(s => s.Day).Select(g => g.Sum(s => s.Bytes)).ToArray();
 
         // 22:30 in UTC is already the 2nd in Vienna.
         snapshots.Take(At("2026-05-04T10:00Z"));
         Assert.Equal((Day("2026-05-02"), Day("2026-05-04")), world.Db.NotedDays());
-        Assert.Equal([10, 1030, 1030], Total("2026-05-01", "2026-05-04"));
+        Assert.Equal([10, 30, 30], Total("2026-05-01", "2026-05-04"));
         Assert.Equal(Day("2026-05-04"), world.Db.SnapshotsSince);
         Assert.Equal(["s3", "postgres"], world.Db.Snapshots(Day("2026-05-04"), Day("2026-05-04")).Select(s => s.Kind).OrderDescending());
 
@@ -145,7 +147,7 @@ public sealed class ReportTests
         await Store(world, "2026-05-05T01:30Z", size: 5);
         await world.Restart();
         world.Get<Snapshots>().Take(At("2026-05-07T01:00Z"));
-        Assert.Equal([10, 1030, 1020, 1025, 1025, 1025], Total("2026-05-01", "2026-05-07"));
+        Assert.Equal([10, 30, 20, 25, 25, 25], Total("2026-05-01", "2026-05-07"));
         Assert.Equal(Day("2026-05-04"), world.Db.SnapshotsSince);
         // The server is gone, its kind is not.
         Assert.Contains(world.Db.Snapshots(Day("2026-05-07"), Day("2026-05-07")), s => s is { Database: "bilder", Kind: "s3" });

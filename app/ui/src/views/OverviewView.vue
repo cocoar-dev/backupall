@@ -23,7 +23,7 @@ const tiles = computed(() => [
   { label: 'Aktuell', n: of('current').length, icon: 'circle-check', tone: 'good' },
   { label: 'Fehlgeschlagen', n: of('failed').length, icon: 'circle-x', tone: 'bad' },
   { label: 'Überfällig', n: of('overdue').length, icon: 'clock-alert', tone: 'warn' },
-  { label: 'Ohne Backup', n: of('waiting').length + unsecured.value.length, icon: 'shield-alert', tone: 'warn' },
+  { label: 'Nicht gesichert', n: of('waiting').length + unsecured.value.length, icon: 'shield-alert', tone: 'warn' },
 ]);
 /** The database "postgres" is made by the server itself and usually empty. */
 const unsecured = computed(() => of('none').filter((s) => s.kind !== 'postgres' || s.database !== 'postgres'));

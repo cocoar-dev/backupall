@@ -122,6 +122,7 @@ async function backup() {
 
 <style scoped>
 .head { gap: 10px; }
+.head .grow { flex-basis: 200px; }
 .bulk { padding: 10px 16px; background: var(--coar-background-accent-tertiary); }
 .check { width: 36px; }
 .number { text-align: right; }

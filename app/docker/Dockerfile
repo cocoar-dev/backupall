@@ -30,3 +30,27 @@ FROM tools AS test
 COPY --from=test-build /tests /tests
 USER $APP_UID
 ENTRYPOINT ["dotnet", "/tests/Backupall.Tests.dll"]
+
+FROM node:22-slim AS ui
+ENV CI=true
+RUN corepack enable
+WORKDIR /src
+COPY app/ui/package.json app/ui/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY app/ui/ ./
+RUN pnpm build
+
+FROM source AS platform
+RUN dotnet publish app/Backupall -c Release --no-restore -o /out
+
+FROM tools
+LABEL org.opencontainers.image.title="backupall" org.opencontainers.image.description="Backs up and restores PostgreSQL databases"
+WORKDIR /app
+COPY --from=platform /out ./
+COPY --from=ui /src/dist ./wwwroot/
+COPY app/docker/entrypoint.sh /entrypoint.sh
+ENV ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_HTTP_PORTS=8080 PUID=1654 PGID=1654
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=1s --retries=3 \
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && read -r _ status _ <&3 && [ \"$status\" = 200 ]"]
+ENTRYPOINT ["/entrypoint.sh"]

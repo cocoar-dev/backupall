@@ -62,6 +62,18 @@ public sealed class RestoreTests
     }
 
     [Fact]
+    public async Task A_backup_goes_into_a_newer_version()
+    {
+        await using var world = new World();
+        var (source, from) = await world.AddServer(17);
+        await Fill(from, "shop");
+        var backup = await world.Backup(source, "shop");
+        var (target, to) = await world.AddServer(19, "neu");
+        await world.Get<RestoreJob>().Run(1, new(backup.Id, target.Id, "shop", false, CreateRoles: true), target, new(), World.Ct);
+        Assert.Equal(await World.Read(from, "shop", Fingerprint), await World.Read(to, "shop", Fingerprint));
+    }
+
+    [Fact]
     public async Task Overwriting_keeps_the_state_before_and_works_while_somebody_is_connected()
     {
         await using var world = new World();

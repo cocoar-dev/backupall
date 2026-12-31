@@ -31,7 +31,7 @@ public sealed partial class Catalog(IBackupStore store, Database db)
             if (await Read<Manifest>(key) is { } manifest && manifest.Id == id)
                 found[id] = new(manifest, store.Exists($"{id}/{ProbeName}") ? await Read<Probe>($"{id}/{ProbeName}") : null);
         }
-        foreach (var id in _backups.Keys.Where(id => !found.ContainsKey(id))) _backups.TryRemove(id, out _);
+        foreach (var id in _backups.Keys.Where(id => !found.ContainsKey(id) && !store.Exists($"{id}/{ManifestName}"))) _backups.TryRemove(id, out _);
         foreach (var (id, backup) in found) _backups[id] = backup;
 
         if (!removeRest) return;

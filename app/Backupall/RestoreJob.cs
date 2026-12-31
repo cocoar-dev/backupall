@@ -61,7 +61,7 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
             // From here on it is quick, and a cancellation would leave the target without a database.
             progress.Step = "Umschalten";
             ct.ThrowIfCancellationRequested();
-            if (check.TargetExists) await Swap(connection, request.TargetName, fresh, old);
+            if (check.TargetExists) await Swap(connection, endpoint, request.TargetName, fresh, old);
             else await PgServer.Execute(connection, $"alter database {PgServer.Name(fresh)} rename to {PgServer.Name(request.TargetName)}", CancellationToken.None);
         }
         catch (Exception e)
@@ -103,7 +103,7 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
                 await Fill(manifest, postgres.Endpoint, "probe", progress, ct);
                 await PgServer.ApplyFacts(connection, "probe", manifest.Facts, ct);
             }
-            var message = $"{manifest.Facts.Tables} Tabellen vollständig eingespielt.";
+            var message = manifest.Facts.Tables == 1 ? "1 Tabelle vollständig eingespielt." : $"{manifest.Facts.Tables} Tabellen vollständig eingespielt.";
             await catalog.SetProbe(backupId, new(DateTimeOffset.UtcNow, true, message, Math.Round(clock.Elapsed.TotalSeconds, 1)));
             return message;
         }
@@ -131,7 +131,7 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
         await PgServer.Execute(connection, "analyze", ct, unlimited: true);
     }
 
-    private static async Task Swap(NpgsqlConnection connection, string name, string fresh, string old)
+    private static async Task Swap(NpgsqlConnection connection, Endpoint endpoint, string name, string fresh, string old)
     {
         // Nobody may connect between ending the connections and the renaming.
         await PgServer.Execute(connection, $"alter database {PgServer.Name(name)} with allow_connections false", CancellationToken.None);
@@ -143,9 +143,16 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
             await PgServer.Execute(connection, $"alter database {PgServer.Name(fresh)} rename to {PgServer.Name(name)}", CancellationToken.None);
             await transaction.CommitAsync();
         }
-        catch
+        catch (Exception e)
         {
-            await PgServer.Execute(connection, $"alter database {PgServer.Name(name)} with allow_connections true", CancellationToken.None);
+            var unlock = $"alter database {PgServer.Name(name)} with allow_connections true";
+            try
+            {
+                await connection.CloseAsync();
+                await using var again = await PgServer.Open(endpoint, "postgres", CancellationToken.None);
+                await PgServer.Execute(again, unlock, CancellationToken.None);
+            }
+            catch (Exception) { throw new UserError($"Das Umschalten ist gescheitert, und „{name}“ nimmt keine Verbindungen an. Bitte auf dem Server ausführen: {unlock};", e); }
             throw;
         }
     }

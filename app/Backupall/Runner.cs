@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Backupall;
 
 /// <summary>Carries out what is queued: backups as many at once as the server allows, restores and trials one at a time.</summary>
-public sealed class Runner(Database db, Catalog catalog, BackupJob backups, RestoreJob restores, ILogger<Runner> log) : BackgroundService
+public sealed class Runner(Database db, Catalog catalog, BackupJob backups, RestoreJob restores, Inventory inventory, ILogger<Runner> log) : BackgroundService
 {
     private sealed record Active(Run Run, Progress Progress, CancellationTokenSource Cancel);
 
@@ -110,6 +110,7 @@ public sealed class Runner(Database db, Catalog catalog, BackupJob backups, Rest
                     break;
                 default:
                     message = await restores.Run(run.Id, JsonSerializer.Deserialize<RestoreRequest>(run.Detail!, Json.Web)!, server, progress, cancel.Token);
+                    await inventory.Refresh(server, CancellationToken.None);
                     break;
             }
             db.EndRun(run.Id, "ok", message, bytes, backupId);
@@ -133,6 +134,6 @@ public sealed class Runner(Database db, Catalog catalog, BackupJob backups, Rest
         var expired = schedule.Retention.Expired(catalog.Of(server.Key, run.Database).Where(b => b.Manifest.Trigger == "schedule"), b => b.Manifest.CreatedAt, db.Zone);
         try { foreach (var backup in expired) catalog.Delete(backup.Manifest.Id); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Gesichert, aber alte Backups ließen sich nicht löschen: {e.Message}"; }
-        return expired.Count == 0 ? null : $"{expired.Count} alte Backups gelöscht.";
+        return expired.Count == 0 ? null : $"Alte Backups gelöscht: {expired.Count}.";
     }
 }

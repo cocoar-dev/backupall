@@ -9,14 +9,20 @@ public sealed record ProbePlan(Times? Times);
 /// Queues what is due. Each schedule remembers up to when it was looked at. What fell into the time the app was off is
 /// therefore made up for, once.
 /// </summary>
-public sealed class Scheduler(Database db, Catalog catalog, Runner runner, Inventory inventory, ILogger<Scheduler> log) : BackgroundService
+public sealed class Scheduler(Database db, Catalog catalog, Runner runner, Inventory inventory, StoreState store, ILogger<Scheduler> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stopping)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
         do
         {
-            try { await Tick(DateTimeOffset.UtcNow, stopping); }
+            try
+            {
+                await store.Update();
+                await Tick(DateTimeOffset.UtcNow, stopping);
+                // Keeps the list of databases current for whoever looks at it.
+                foreach (var server in db.Servers().Where(s => s.CheckedAt is null || s.CheckedAt < DateTimeOffset.UtcNow.AddMinutes(-15))) await inventory.Refresh(server, stopping);
+            }
             catch (Exception e) when (e is not OperationCanceledException) { log.LogError(e, "Looking for what is due failed"); }
         } while (await timer.WaitForNextTickAsync(stopping));
     }

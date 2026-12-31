@@ -37,6 +37,8 @@ public sealed class Database
     public string? Setting(string key) => Query("select value from setting where key = $0", r => r.GetString(0), key).FirstOrDefault();
     public void SetSetting(string key, string value) => Execute("insert into setting values ($0, $1) on conflict (key) do update set value = $1", key, value);
 
+    public void RemoveSetting(string key) => Execute("delete from setting where key = $0", key);
+
     public TimeZoneInfo Zone => TimeZoneInfo.FindSystemTimeZoneById(Setting("timeZone") ?? "Europe/Vienna");
 
     // Servers

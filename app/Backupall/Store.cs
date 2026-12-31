@@ -39,8 +39,11 @@ public sealed class FolderStore(string root) : IBackupStore
     public void Delete(string key)
     {
         var file = PathOf(key);
-        File.Delete(file + ".part");
-        File.Delete(file);
+        if (Directory.Exists(Path.GetDirectoryName(file)))
+        {
+            File.Delete(file + ".part");
+            File.Delete(file);
+        }
         // Folders that became empty go too, up to the root.
         for (var folder = Path.GetDirectoryName(file)!; folder.Length > Path.GetFullPath(root).Length; folder = Path.GetDirectoryName(folder)!)
         {

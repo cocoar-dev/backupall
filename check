@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# All checks: ./check
+set -euo pipefail
+cd "$(dirname "$0")"
+docker build -q -f app/docker/Dockerfile --target test -t backupall:test . >/dev/null &
+test_image=$!
+docker build -q -f app/docker/Dockerfile -t backupall:local . >/dev/null &
+image=$!
+wait "$test_image"
+wait "$image"
+(cd app/ui && pnpm install --frozen-lockfile --silent && PLAYWRIGHT_SKIP_BROWSER_GC=1 pnpm exec playwright install chromium)
+log=$(mktemp)
+tests/e2e.sh backupall:local >"$log" 2>&1 &
+browser=$!
+docker run --rm backupall:test && tests=0 || tests=$?
+wait "$browser" && walk=0 || walk=$?
+cat "$log"
+rm "$log"
+[[ $tests == 0 && $walk == 0 ]] && echo "── passed"

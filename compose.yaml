@@ -1,0 +1,24 @@
+# backupall on the NAS. See docs/betrieb.md.
+services:
+  backupall:
+    image: backupall:local
+    build:
+      context: .
+      dockerfile: app/docker/Dockerfile
+    restart: unless-stopped
+    # Time to end what runs. Backups that are cut off run again after the start.
+    stop_grace_period: 30s
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      # The owner of the folders on the NAS: `id <user>` shows both numbers.
+      PUID: ${PUID:?PUID fehlt, siehe docs/betrieb.md}
+      PGID: ${PGID:?PGID fehlt, siehe docs/betrieb.md}
+    volumes:
+      # Settings, passwords and the key of the backups. Keep it apart from the backups.
+      - ${DATA_FOLDER:?DATA_FOLDER fehlt}:/data
+      - ${BACKUP_FOLDER:?BACKUP_FOLDER fehlt}:/backups
+      # Room for trial restores, for the largest database one and a half times.
+      - work:/work
+volumes:
+  work:

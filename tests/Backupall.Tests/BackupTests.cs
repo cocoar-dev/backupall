@@ -146,6 +146,17 @@ public sealed class BackupTests
         Directory.CreateDirectory(world.Options.BackupFolder);
         Assert.Contains("eingebunden", (await Assert.ThrowsAsync<UserError>(() => world.Backup(server, "shop"))).Message);
         Assert.Empty(world.Files());
+
+        // Once the right folder is back, the backups are there again without a new start.
+        var state = world.Get<StoreState>();
+        await state.Update();
+        Assert.NotNull(state.Error);
+        world.Catalog.Delete(world.Catalog.All.Single().Manifest.Id);
+        Directory.Delete(world.Options.BackupFolder);
+        Directory.Move(world.Options.BackupFolder + "-weg", world.Options.BackupFolder);
+        await state.Update();
+        Assert.Null(state.Error);
+        Assert.Single(world.Catalog.All);
     }
 
     [Fact]

@@ -288,7 +288,13 @@ public sealed class StoreState(Catalog catalog, Options options)
 
     public async Task Update()
     {
-        try { await catalog.CheckStore(); Error = null; }
+        try
+        {
+            await catalog.CheckStore();
+            // The folder came back, such as a share that was mounted after the start.
+            if (Error is not null) await catalog.Load(removeRest: false);
+            Error = null;
+        }
         catch (Exception e) when (e is UserError or IOException or UnauthorizedAccessException) { Error = e.Message; }
     }
 

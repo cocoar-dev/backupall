@@ -28,6 +28,13 @@ builder.Services.AddRateLimiter(o =>
 
 var app = builder.Build();
 TemporaryPostgres.RemoveRest(options);
+// For a forgotten password: whoever can write to the folder of the data may choose a new one.
+var reset = Path.Combine(options.DataFolder, "reset-password");
+if (File.Exists(reset))
+{
+    app.Services.GetRequiredService<Database>().RemoveSetting("password");
+    File.Delete(reset);
+}
 var store = app.Services.GetRequiredService<StoreState>();
 await store.Update();
 if (store.Error is null) await app.Services.GetRequiredService<Catalog>().Load(removeRest: true);

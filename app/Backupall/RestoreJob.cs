@@ -1,0 +1,173 @@
+using System.Diagnostics;
+using System.Text;
+using Npgsql;
+
+namespace Backupall;
+
+public sealed record RestoreCheck(bool TargetExists, IReadOnlyList<string> Problems, IReadOnlyList<string> MissingRoles, IReadOnlyList<string> Notes);
+
+public sealed class RestoreJob(Options options, PgTools tools, IBackupStore store, Catalog catalog, BackupJob backups)
+{
+    public async Task<RestoreCheck> Check(string backupId, Server target, string name, CancellationToken ct)
+    {
+        var facts = catalog.Get(backupId).Manifest.Facts;
+        CheckName(name);
+        var endpoint = backups.EndpointOf(target);
+        var (major, _, superuser) = await PgServer.Version(endpoint, ct);
+        await using var connection = await PgServer.Open(endpoint, "postgres", ct);
+        var roles = await PgServer.Roles(connection, ct);
+        var available = await PgServer.AvailableExtensions(connection, ct);
+
+        var problems = new List<string>();
+        if (major < facts.ServerMajor) problems.Add($"Das Ziel hat PostgreSQL {major}, das Backup kommt von {facts.ServerMajor}. Ein Restore in eine ältere Version geht nicht.");
+        if (facts.Extensions.Where(e => !available.Contains(e)).ToList() is { Count: > 0 } missing) problems.Add($"Auf dem Ziel fehlen Erweiterungen: {string.Join(", ", missing)}.");
+        var notes = new List<string>();
+        if (!superuser) notes.Add("Der Benutzer des Ziels ist kein Superuser. Der Restore kann an fehlenden Rechten scheitern.");
+        return new(await PgServer.Exists(connection, name, ct), problems, facts.Roles.Where(r => !roles.Contains(r)).ToList(), notes);
+    }
+
+    /// <summary>
+    /// Restores into a database with a name of its own and renames it at the end. The target never exists half
+    /// restored, and a database that is replaced stays in place until the new one is complete.
+    /// </summary>
+    public async Task<string> Run(long runId, RestoreRequest request, Server target, Progress progress, CancellationToken ct)
+    {
+        var manifest = catalog.Get(request.BackupId).Manifest;
+        await catalog.CheckStore();
+        progress.Step = "Prüfen";
+        var check = await Check(request.BackupId, target, request.TargetName, ct);
+        if (check.Problems.Count > 0) throw new UserError(string.Join(' ', check.Problems));
+        if (check.TargetExists && !request.Overwrite) throw new UserError($"Auf {target.Name} gibt es „{request.TargetName}“ schon.");
+        if (check.MissingRoles.Count > 0 && !request.CreateRoles) throw new UserError($"Auf dem Ziel fehlen Rollen: {string.Join(", ", check.MissingRoles)}.");
+
+        string? safety = null;
+        if (check.TargetExists)
+        {
+            progress.Step = "Jetzigen Stand sichern";
+            safety = (await backups.Run(target, request.TargetName, "before-restore", progress, ct)).Id;
+            progress.Bytes = 0;
+        }
+
+        var endpoint = backups.EndpointOf(target);
+        string fresh = PgServer.NewPrefix + runId, old = PgServer.OldPrefix + runId;
+        await using var connection = await PgServer.Open(endpoint, "postgres", ct);
+        if (check.MissingRoles.Count > 0) await CreateRoles(connection, manifest, check.MissingRoles, ct);
+        try
+        {
+            await PgServer.Create(connection, fresh, manifest.Facts, ct);
+            await Fill(manifest, endpoint, fresh, progress, ct);
+            await PgServer.ApplyFacts(connection, fresh, manifest.Facts, ct);
+
+            // From here on it is quick, and a cancellation would leave the target without a database.
+            progress.Step = "Umschalten";
+            ct.ThrowIfCancellationRequested();
+            if (check.TargetExists) await Swap(connection, request.TargetName, fresh, old);
+            else await PgServer.Execute(connection, $"alter database {PgServer.Name(fresh)} rename to {PgServer.Name(request.TargetName)}", CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            // The connection may be what broke, so the cleaning up gets one of its own.
+            try
+            {
+                await using var cleaning = await PgServer.Open(endpoint, "postgres", CancellationToken.None);
+                await PgServer.Execute(cleaning, $"drop database if exists {PgServer.Name(fresh)} with (force)", CancellationToken.None, unlimited: true);
+            }
+            catch (UserError) when (e is not OperationCanceledException) { throw new UserError($"{e.Message}\nDie unfertige Datenbank {fresh} ließ sich nicht entfernen, bitte von Hand löschen.", e); }
+            throw;
+        }
+
+        if (!check.TargetExists) return $"Wiederhergestellt als „{request.TargetName}“ auf {target.Name}.";
+        try { await PgServer.Execute(connection, $"drop database if exists {PgServer.Name(old)} with (force)", CancellationToken.None, unlimited: true); }
+        catch (UserError e) { return $"„{request.TargetName}“ ist ersetzt. Der alte Stand liegt noch als {old} auf dem Server und ließ sich nicht löschen: {e.Message}"; }
+        return $"„{request.TargetName}“ auf {target.Name} ist ersetzt. Der Stand davor ist gesichert: {safety}";
+    }
+
+    /// <summary>Restores a backup into a server of its own that disappears afterwards.</summary>
+    public async Task<string> Probe(string backupId, Progress progress, CancellationToken ct)
+    {
+        var manifest = catalog.Get(backupId).Manifest;
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            await catalog.CheckStore();
+            var free = new DriveInfo(options.WorkFolder).AvailableFreeSpace;
+            if (free < manifest.Facts.Size * 1.5) throw new UserError($"Für die Probe ist zu wenig Platz im Arbeitsordner: {free / 1_000_000} MB frei, die Datenbank hat {manifest.Facts.Size / 1_000_000} MB.");
+            progress.Step = "Server starten";
+            await using var postgres = await TemporaryPostgres.Start(options, tools, manifest.ToolMajor, manifest.Facts.Superuser, ct);
+            // Roles that exist already are reported as errors, which psql passes over.
+            await using (var roles = store.OpenRead($"{backupId}/{Catalog.RolesFile}"))
+                await Pipeline.Run([tools.Decrypt(), tools.Psql(manifest.ToolMajor, postgres.Endpoint)], roles, null, ct);
+            await using (var connection = await PgServer.Open(postgres.Endpoint, "postgres", ct))
+            {
+                await PgServer.Create(connection, "probe", manifest.Facts, ct);
+                await Fill(manifest, postgres.Endpoint, "probe", progress, ct);
+                await PgServer.ApplyFacts(connection, "probe", manifest.Facts, ct);
+            }
+            var message = $"{manifest.Facts.Tables} Tabellen vollständig eingespielt.";
+            await catalog.SetProbe(backupId, new(DateTimeOffset.UtcNow, true, message, Math.Round(clock.Elapsed.TotalSeconds, 1)));
+            return message;
+        }
+        catch (UserError e)
+        {
+            await catalog.SetProbe(backupId, new(DateTimeOffset.UtcNow, false, e.Message, Math.Round(clock.Elapsed.TotalSeconds, 1)));
+            throw;
+        }
+    }
+
+    private async Task Fill(Manifest manifest, Endpoint endpoint, string database, Progress progress, CancellationToken ct)
+    {
+        progress.Step = "Einspielen";
+        var file = manifest.Files.First(f => f.Name == Catalog.DumpFile);
+        await using (var dump = new MeteredStream(store.OpenRead($"{manifest.Id}/{file.Name}"), b => progress.Bytes = b))
+        {
+            await Pipeline.Run([tools.Decrypt(), tools.Restore(manifest.ToolMajor, endpoint, database)], dump, null, ct);
+            await dump.CopyToAsync(Stream.Null, ct);
+            if (dump.Sha256() != file.Sha256) throw new UserError("Die Prüfsumme des Backups stimmt nicht. Die Datei ist beschädigt.");
+        }
+        var tables = await PgServer.Tables(endpoint, database, ct);
+        if (tables != manifest.Facts.Tables) throw new UserError($"Nach dem Einspielen sind es {tables} Tabellen statt {manifest.Facts.Tables}.");
+        progress.Step = "Statistik";
+        await using var connection = await PgServer.Open(endpoint, database, ct);
+        await PgServer.Execute(connection, "analyze", ct, unlimited: true);
+    }
+
+    private static async Task Swap(NpgsqlConnection connection, string name, string fresh, string old)
+    {
+        // Nobody may connect between ending the connections and the renaming.
+        await PgServer.Execute(connection, $"alter database {PgServer.Name(name)} with allow_connections false", CancellationToken.None);
+        try
+        {
+            await PgServer.Query(connection, "select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = $1", _ => 0, CancellationToken.None, name);
+            await using var transaction = await connection.BeginTransactionAsync();
+            await PgServer.Execute(connection, $"alter database {PgServer.Name(name)} rename to {PgServer.Name(old)}", CancellationToken.None);
+            await PgServer.Execute(connection, $"alter database {PgServer.Name(fresh)} rename to {PgServer.Name(name)}", CancellationToken.None);
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await PgServer.Execute(connection, $"alter database {PgServer.Name(name)} with allow_connections true", CancellationToken.None);
+            throw;
+        }
+    }
+
+    /// <summary>Creates only the roles that are missing. What pg_dumpall writes has one statement on each line.</summary>
+    private async Task CreateRoles(NpgsqlConnection connection, Manifest manifest, IReadOnlyList<string> missing, CancellationToken ct)
+    {
+        using var text = new MemoryStream();
+        await using (var roles = store.OpenRead($"{manifest.Id}/{Catalog.RolesFile}")) await Pipeline.Run([tools.Decrypt()], roles, text, ct);
+        var lines = Encoding.UTF8.GetString(text.ToArray()).Split('\n');
+        foreach (var role in missing)
+        {
+            var quoted = (await PgServer.Query(connection, "select quote_ident($1)", r => r.GetString(0), ct, role))[0];
+            var own = lines.Where(l => l == $"CREATE ROLE {quoted};" || l.StartsWith($"ALTER ROLE {quoted} WITH ", StringComparison.Ordinal)).ToList();
+            if (own.Count == 0) throw new UserError($"Die Rolle {role} steht nicht im Backup.");
+            foreach (var line in own) await PgServer.Execute(connection, line, ct);
+        }
+    }
+
+    public static void CheckName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || Encoding.UTF8.GetByteCount(name) > 63) throw new UserError("Der Name der Datenbank muss 1 bis 63 Zeichen lang sein.");
+        if (name is "postgres" or "template0" or "template1" || name.StartsWith("backupall_", StringComparison.Ordinal)) throw new UserError($"„{name}“ kann kein Ziel sein.");
+    }
+}

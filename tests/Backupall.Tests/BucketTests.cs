@@ -192,6 +192,10 @@ public sealed class BucketTests(Weed weed) : IClassFixture<Weed>
         await weed.Put(bucket, "a.txt", "zwei");
         Assert.Equal("Alte Backups gelöscht: 1.", (await Night()).Message);
         Assert.Single(Blobs(world));
+        world.Get<Snapshots>().Take(DateTimeOffset.UtcNow);
+        var today = DateTimeOffset.UtcNow.DayIn(world.Db.Zone);
+        var noted = world.Db.Snapshots(today, today).Single();
+        Assert.Equal((Server.S3, 1, world.Catalog.StoredSize("ablage", bucket)), (noted.Kind, noted.Count, noted.Bytes));
 
         await weed.Client.DeleteObjectAsync(bucket, "a.txt");
         var empty = await Night();

@@ -1,0 +1,41 @@
+/* Colours of series, checked for colour blindness and contrast on both surfaces. A kind of server keeps its colour everywhere. */
+:root { --series-1: light-dark(#2f6fb5, #4d8fdc); --series-2: light-dark(#c9782b, #c67a35); --status-failed: #cf4238; }
+
+.panel-body { display: grid; gap: 14px; align-content: start; padding: 0 16px 16px; }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 20px; align-items: start; }
+.figures { display: grid; overflow: hidden; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); margin: 0; }
+.figures > * { padding: 14px 16px; border-left: 1px solid var(--coar-border-neutral-tertiary); margin-left: -1px; border-top: 1px solid var(--coar-border-neutral-tertiary); margin-top: -1px; }
+.figures dt { color: var(--coar-text-neutral-secondary); }
+.figures dd { margin: 0; }
+.big { font-size: 26px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; }
+.good { color: var(--coar-text-semantic-success-subtle); }
+.wrong { color: var(--status-failed); }
+
+figure { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; }
+figure [tabindex] { border-radius: 4px; }
+figure [tabindex]:focus-visible { outline: 2px solid var(--coar-focus-color); outline-offset: 4px; }
+figure .box { position: relative; }
+figure svg { display: block; width: 100%; height: auto; overflow: visible; print-color-adjust: exact; }
+figure svg text { font-size: 12px; font-variant-numeric: tabular-nums; fill: var(--coar-text-neutral-tertiary); }
+figure svg .value { font-weight: 600; fill: var(--coar-text-neutral-primary); }
+figure .grid { stroke: var(--coar-border-neutral-tertiary); }
+figure .hover { fill: var(--coar-background-neutral-tertiary); }
+figure .hit { fill: transparent; }
+figure summary { width: max-content; color: var(--coar-text-accent-primary, var(--coar-text-neutral-secondary)); font-size: 13px; cursor: pointer; }
+figure .coar-table .number { text-align: right; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--coar-text-neutral-secondary); }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; print-color-adjust: exact; }
+
+@media print {
+  :root, :root.dark-mode { color-scheme: light; }
+  html, body, #app { height: auto; background: none; }
+  .shell.shell { display: block; height: auto; }
+  .shell.shell > :not(main), .no-print.no-print, figure details, figure [aria-live] { display: none; }
+  .shell.shell > main { overflow: visible; }
+  .page.page { max-width: none; padding: 0; }
+  .panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel, .figures, figure { break-inside: avoid; }
+  h2 { break-after: avoid; }
+}
+@page { margin: 16mm 14mm; }

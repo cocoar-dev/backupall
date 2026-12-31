@@ -11,6 +11,9 @@ public sealed record Times(string Kind, int EveryHours = 1, string[]? At = null,
     public DateTimeOffset? Next(DateTimeOffset after, TimeZoneInfo zone) =>
         Expressions().Select(e => e.GetNextOccurrence(after, zone)).Where(n => n is not null).Min();
 
+    public DateTimeOffset? Previous(DateTimeOffset before, TimeZoneInfo zone) =>
+        Expressions().Select(e => e.GetPreviousOccurrence(before, zone)).Where(p => p is not null).Max();
+
     public IReadOnlyList<DateTimeOffset> NextRuns(DateTimeOffset after, TimeZoneInfo zone, int count)
     {
         var runs = new List<DateTimeOffset>();

@@ -7,9 +7,11 @@ import GateView from './views/GateView.vue';
 
 const route = useRoute();
 const pages = [
+  { name: 'overview', label: 'Übersicht', icon: 'layout-dashboard' },
   { name: 'databases', label: 'Quellen', icon: 'database' },
   { name: 'schedules', label: 'Zeitpläne', icon: 'calendar-clock' },
   { name: 'runs', label: 'Verlauf', icon: 'history' },
+  { name: 'reports', label: 'Berichte', icon: 'chart-column' },
   { name: 'notifications', label: 'Meldungen', icon: 'bell' },
   { name: 'settings', label: 'Einstellungen', icon: 'settings' },
 ];

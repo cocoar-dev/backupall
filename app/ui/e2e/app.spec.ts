@@ -17,6 +17,7 @@ test('from the setup to a restored database', async ({ page }) => {
   await page.getByText('außerhalb des NAS gespeichert').click();
   await page.getByRole('button', { name: 'Weiter' }).click();
 
+  await expect(page.getByRole('heading', { name: 'Was soll gesichert werden?' })).toBeVisible();
   await page.getByRole('button', { name: 'Quelle hinzufügen' }).click();
   await dialog.getByLabel('Name', { exact: true }).fill('Prod');
   await dialog.getByLabel('Adresse').fill('quelle');
@@ -27,6 +28,8 @@ test('from the setup to a restored database', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Verbindung testen' }).click();
   await expect(dialog.getByText(/PostgreSQL 18\.\S+, 5 Datenbanken/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('region', { name: 'Zu tun' })).toContainText('4 Datenbanken auf Prod ohne Zeitplan');
+  await page.getByRole('link', { name: 'Quellen' }).click();
   await expect(row('shelf')).toContainText('nicht gesichert');
 
   await page.getByRole('button', { name: 'Regeln' }).click();
@@ -81,6 +84,26 @@ test('from the setup to a restored database', async ({ page }) => {
   await expect(page.getByText('„kopie“ auf Prod ist ersetzt.')).toBeVisible();
   await page.screenshot({ path: `${pictures}/verlauf.png` });
 
+  await page.getByRole('link', { name: 'Berichte' }).click();
+  await expect(page.getByText('100 %')).toBeVisible();
+  await page.getByRole('region', { name: 'Größte Quellen' }).getByText('modgud_system').waitFor();
+  await page.screenshot({ path: `${pictures}/berichte.png` });
+  await page.getByRole('link', { name: 'Monatsbericht' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('alle Backups erfolgreich');
+  const file = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Läufe als CSV' }).click();
+  expect((await file).suggestedFilename()).toMatch(/^backupall-.*\.csv$/);
+
+  await page.getByRole('link', { name: 'Übersicht' }).click();
+  await expect(page.getByTestId('states')).toHaveText(/Aktuell\s*2\s*Fehlgeschlagen\s*0\s*Überfällig\s*0\s*Ohne Backup\s*2/);
+  await expect(page.getByRole('region', { name: 'Zu tun' })).toContainText('kopie und shelf');
+  await expect(page.getByRole('region', { name: 'Nächste Läufe' })).toContainText('Nächtlich');
+  const night = page.getByRole('region', { name: 'Letzte 24 Stunden' });
+  await night.locator('[aria-roledescription]').focus();
+  await page.keyboard.press('End');
+  await expect(night.locator('.tip')).toContainText('fertig');
+  await page.screenshot({ path: `${pictures}/uebersicht.png` });
+
   await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByText('Regelmäßiger Probe-Restore').click();
   await expect(page.getByTestId('next-runs')).toContainText('10:00');
@@ -106,9 +129,15 @@ test('from the setup to a restored database', async ({ page }) => {
   await page.screenshot({ path: `${pictures}/meldungen.png` });
 
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto('/');
+  const over = () => page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth);
+  for (const [path, seen] of [['/', 'Letzte 14 Tage'], ['/berichte', 'Größte Quellen']] as const) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: seen })).toBeVisible();
+    expect(await over()).toBe(0);
+  }
+  await page.goto('/quellen');
   await expect(row('modgud_system')).toBeVisible();
-  expect(await page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+  expect(await over()).toBe(0);
   await expect(row('kopie')).toBeVisible();
   await page.screenshot({ path: `${pictures}/schmal.png` });
   await page.getByRole('menuitem', { name: 'Abmelden' }).click();

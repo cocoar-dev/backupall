@@ -73,7 +73,7 @@ Die App spricht mit jedem Server, der S3 kann, etwa SeaweedFS, Garage oder Hetzn
 
 | Ordner | Inhalt |
 | --- | --- |
-| `/data` | Server, Regeln, Zeitpläne, Verlauf, Kanäle für Meldungen, dazu `secret.key` (für die Passwörter und Schlüssel der Quellen und Kanäle) und `backup.key` (für die Backups) |
+| `/data` | Server, Regeln, Zeitpläne, Verlauf, Zahlen der Berichte, Kanäle für Meldungen, dazu `secret.key` (für die Passwörter und Schlüssel der Quellen und Kanäle) und `backup.key` (für die Backups) |
 | `/backups` | Je Backup ein Ordner `<server>/<datenbank>/<zeit>` mit Dump, Rollen und Beschreibung. Bei einem Bucket hat jeder Stand die Liste seiner Dateien, sie selbst liegen in `<server>/<bucket>/objects` |
 | `/work` | Platz für Probe-Restores, das Eineinhalbfache der größten Datenbank |
 
@@ -109,5 +109,6 @@ Die Adresse bekommt ein `POST` mit JSON: `app`, `kind` (`problem`, `recovered`, 
 
 - Die Aufbewahrung räumt nur Backups auf, die der Zeitplan selbst gemacht hat. Backups von Hand und vor einem Restore bleiben, bis sie jemand löscht.
 - Beim Überschreiben einer Datenbank geht verloren, was zwischen ihrer Sicherung und dem Umschalten geschrieben wurde. Die Anwendung am besten vorher anhalten. Auf dem Server braucht es kurz Platz für beide Stände.
+- Der Verlauf und die Zahlen der Berichte bleiben ein Jahr. Was davor war, steht nur noch in den Backups selbst.
 - Während eines Backups warten Änderungen am Schema der Datenbank, normales Lesen und Schreiben nicht.
 - **Passwort vergessen:** im Ordner `/data` eine leere Datei `reset-password` anlegen und den Container neu starten.

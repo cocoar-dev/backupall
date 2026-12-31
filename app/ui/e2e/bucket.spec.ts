@@ -54,6 +54,13 @@ test('from a bucket to files that are put back', async ({ page }) => {
   await page.getByRole('link', { name: 'Verlauf' }).click();
   await expect(page.getByTestId('run-restore-bilder')).toContainText('2 Dateien nach bilder/restore-');
 
+  await page.getByRole('link', { name: 'Berichte' }).click();
+  await expect(page.locator('main')).toContainText('bilder');
+  await page.screenshot({ path: `${pictures}/s3-berichte.png`, fullPage: true });
+  await page.getByRole('link', { name: 'Übersicht' }).click();
+  await expect(page.getByTestId('states')).toBeVisible();
+  await page.screenshot({ path: `${pictures}/s3-uebersicht.png`, fullPage: true });
+
   await page.setViewportSize({ width: 390, height: 800 });
   await page.getByRole('link', { name: 'Quellen' }).click();
   await row.getByRole('button', { name: '1 Stand' }).click();

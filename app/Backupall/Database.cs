@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 namespace Backupall;
 
 /// <summary>What the app itself keeps: servers, rules, schedules and the history of runs. Backups are not in it, see <see cref="Catalog"/>.</summary>
-public sealed class Database
+public sealed partial class Database
 {
     private readonly string _connection;
 
@@ -31,6 +31,9 @@ public sealed class Database
               server_name text not null, database text not null, status text not null, trigger text not null, created_at text not null, started_at text,
               finished_at text, bytes integer not null default 0, message text, backup_id text, detail text);
             create index if not exists run_status on run (status);
+            create index if not exists run_created on run (created_at);
+            create table if not exists snapshot (day text not null, server_key text not null, database text not null, kind text not null,
+              count integer not null, bytes integer not null, primary key (day, server_key, database)) without rowid;
             """);
         AddColumn("server", "kind", "text not null default 'postgres'");
         AddColumn("server", "region", "text");

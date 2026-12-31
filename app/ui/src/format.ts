@@ -12,7 +12,8 @@ export function size(bytes: number): string {
   return `${value.toLocaleString('de', { maximumFractionDigits: value < 10 ? 1 : 0 })} ${units[unit]}`;
 }
 
-export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const number = (n: number) => n.toLocaleString('de');
+export const count = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
 
 export function when(iso: string): string {
   const date = new Date(iso);

@@ -1,7 +1,7 @@
 # backupall on the NAS. See docs/betrieb.md.
 services:
   backupall:
-    image: backupall:nas
+    image: ${IMAGE:-ghcr.io/cocoar-dev/backupall:latest}
     restart: unless-stopped
     # Time to end what runs. Backups that are cut off run again after the start.
     stop_grace_period: 30s

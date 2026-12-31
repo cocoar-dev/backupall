@@ -45,7 +45,8 @@ COPY app/ui/ ./
 RUN pnpm build
 
 FROM source AS platform
-RUN dotnet publish app/Backupall -c Release --no-restore -o /out
+ARG VERSION=0.0.0
+RUN dotnet publish app/Backupall -c Release --no-restore -o /out -p:Version=$VERSION
 
 FROM tools
 LABEL org.opencontainers.image.title="backupall" org.opencontainers.image.description="Backs up and restores PostgreSQL databases"

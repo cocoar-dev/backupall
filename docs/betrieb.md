@@ -1,10 +1,10 @@
 # Betrieb
 
-Die App ist ein Container auf dem NAS. Sie holt die Backups über das VPN ab, der Rootserver hat keinen Zugang zu ihnen.
+Die App ist ein Container auf dem NAS. Sie holt die Backups von den PostgreSQL-Servern ab. Die Server selbst haben keinen Zugang zu ihnen.
 
 ## Installieren
 
-Das Image entsteht auf dem eigenen Rechner. Auf dem NAS wird nichts gebaut.
+Auf dem NAS wird nichts gebaut. Das Image kommt fertig von `ghcr.io/cocoar-dev/backupall` oder [vom eigenen Rechner](#image-selbst-bauen).
 
 1. Auf dem NAS drei Ordner anlegen: für die Installation, für die Daten der App und für die Backups. Die letzten beiden darf nur ihr Besitzer lesen (`chmod 700`).
 2. Mit `id <benutzer>` die Nummern des Benutzers nachsehen, dem die Ordner gehören. `root` geht nicht.
@@ -18,25 +18,37 @@ Das Image entsteht auf dem eigenen Rechner. Auf dem NAS wird nichts gebaut.
    BACKUP_FOLDER=/volume1/backup/postgres
    ```
 
-4. Auf dem eigenen Rechner das Image bauen und in denselben Ordner legen:
+4. Auf dem NAS starten. Docker verlangt dort `sudo`:
+
+   ```bash
+   cd /volume1/docker/backupall
+   sudo sh -c '/usr/local/bin/docker compose pull && /usr/local/bin/docker compose up -d'
+   ```
+
+5. `http://<nas>:8095` öffnen und ein Passwort wählen. **Den Schlüssel der Backups außerhalb des NAS aufheben.** Ohne ihn sind sie nicht lesbar.
+
+Zum Aktualisieren Schritt 4 wiederholen. Daten und Backups bleiben.
+
+Bis ein Passwort gewählt ist, kann das jeder im Netz tun. Die App deshalb gleich nach dem Start einrichten und nie ins Internet stellen. Sie spricht nur HTTP.
+
+## Image selbst bauen
+
+Statt Schritt 4, auch beim Aktualisieren:
+
+1. In der `.env` auf dem NAS `IMAGE=backupall:nas` ergänzen. Ohne diese Zeile nimmt `compose.yaml` das veröffentlichte Image, `latest`. Mit `IMAGE=ghcr.io/cocoar-dev/backupall:<version>` bleibt es bei einer bestimmten Version.
+2. Auf dem eigenen Rechner das Image bauen und in den Ordner der Installation legen:
 
    ```bash
    docker build --platform linux/amd64 --provenance=false -f app/docker/Dockerfile -t backupall:nas .
    docker save backupall:nas | gzip -1 | ssh <nas> 'cat > /volume1/docker/backupall/backupall.tar.gz'
    ```
 
-5. Auf dem NAS starten. Docker verlangt dort `sudo`:
+3. Auf dem NAS laden und starten:
 
    ```bash
    cd /volume1/docker/backupall
    sudo sh -c '/usr/local/bin/docker load -i backupall.tar.gz && /usr/local/bin/docker compose up -d'
    ```
-
-6. `http://<nas>:8095` öffnen und ein Passwort wählen. **Den Schlüssel der Backups außerhalb des NAS aufheben.** Ohne ihn sind sie nicht lesbar.
-
-Zum Aktualisieren die Schritte 4 und 5 wiederholen. Daten und Backups bleiben.
-
-Bis ein Passwort gewählt ist, kann das jeder im Netz tun. Die App deshalb gleich nach dem Start einrichten und nie ins Internet stellen. Sie spricht nur HTTP.
 
 ## Zugang zu PostgreSQL
 

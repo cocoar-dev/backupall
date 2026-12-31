@@ -73,11 +73,37 @@ Die App spricht mit jedem Server, der S3 kann, etwa SeaweedFS, Garage oder Hetzn
 
 | Ordner | Inhalt |
 | --- | --- |
-| `/data` | Server, Regeln, Zeitpläne, Verlauf, dazu `secret.key` (für die Passwörter und Schlüssel der Quellen) und `backup.key` (für die Backups) |
+| `/data` | Server, Regeln, Zeitpläne, Verlauf, Kanäle für Meldungen, dazu `secret.key` (für die Passwörter und Schlüssel der Quellen und Kanäle) und `backup.key` (für die Backups) |
 | `/backups` | Je Backup ein Ordner `<server>/<datenbank>/<zeit>` mit Dump, Rollen und Beschreibung. Bei einem Bucket hat jeder Stand die Liste seiner Dateien, sie selbst liegen in `<server>/<bucket>/objects` |
 | `/work` | Platz für Probe-Restores, das Eineinhalbfache der größten Datenbank |
 
 Geht `/data` verloren, findet eine neue Installation alle Backups wieder. Lesen kann sie diese nur mit dem alten Schlüssel: Vor dem ersten Start `backup.key` mit dem aufgehobenen Schlüssel in `/data` anlegen. Heißt der Server wieder gleich, gehören die alten Backups wieder zu ihm.
+
+## Meldungen
+
+Unter „Meldungen“ einen Kanal anlegen und testen. Token, Passwort und die Adresse eines Webhooks liegen verschlüsselt in `/data`, die App zeigt sie nicht mehr an.
+
+**Home Assistant**
+
+1. In Home Assistant auf das eigene Profil gehen, dann „Sicherheit“, „Langlebige Zugriffstoken“, „Token erstellen“. Der Token erscheint nur einmal. Er darf alles, was sein Benutzer darf, deshalb am besten einen eigenen Benutzer ohne Administratorrechte dafür anlegen.
+2. In backupall die Adresse eintragen, zum Beispiel `http://192.0.2.20:8123`, dazu den Token, und „Dienste laden“.
+3. Den Dienst wählen: `mobile_app_…` schickt aufs Handy mit der App von Home Assistant, `persistent_notification` zeigt die Meldung nur in Home Assistant.
+
+**E-Mail**
+
+Mailserver, Port und Verschlüsselung stehen beim Mailanbieter: meist STARTTLS mit Port 587 oder TLS mit Port 465. Verlangt das Konto eine Anmeldung in zwei Schritten, braucht es statt des Passworts oft ein App-Passwort. Der Absender muss meist zum Konto gehören.
+
+**Webhook**
+
+Die Adresse bekommt ein `POST` mit JSON: `app`, `kind` (`problem`, `recovered`, `restored`, `summary` oder `test`), `title`, `text` und `at`.
+
+**Wann etwas kommt**
+
+- Was zusammen scheitert, kommt als eine Meldung, sobald die Läufe fertig sind, spätestens nach einer Stunde. Ist ein Server nicht erreichbar, gilt das auch für die Backups, die danach an ihm scheitern.
+- Dasselbe Problem kommt höchstens einmal am Tag wieder, dann „Läuft wieder“.
+- Ein Backup ist überfällig, wenn es 3 Stunden nach der geplanten Zeit fehlt.
+- Lässt sich eine Meldung nicht zustellen, versucht es die App 12 Stunden lang weiter und zeigt den Fehler beim Kanal.
+- Steht das NAS oder die App, meldet sich niemand. Dagegen hilft eine tägliche Zusammenfassung: Bleibt sie aus, stimmt etwas nicht.
 
 ## Gut zu wissen
 

@@ -87,6 +87,24 @@ test('from the setup to a restored database', async ({ page }) => {
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Einstellungen gespeichert.')).toBeVisible();
   await page.screenshot({ path: `${pictures}/einstellungen.png` });
+
+  // The app itself plays the service that takes the messages.
+  await page.getByRole('link', { name: 'Meldungen' }).click();
+  await page.getByRole('button', { name: 'Kanal hinzufügen' }).click();
+  await dialog.getByRole('button', { name: 'Webhook' }).click();
+  await dialog.getByLabel('Adresse').fill('http://127.0.0.1:8080/api/gibt-es-nicht');
+  await dialog.getByRole('button', { name: 'Testen' }).click();
+  await expect(dialog.getByText(/antwortet mit dem Fehler/)).toBeVisible();
+  await dialog.getByLabel('Adresse').fill('http://127.0.0.1:8080/api/logout');
+  await dialog.getByRole('button', { name: 'Testen' }).click();
+  await expect(dialog.getByText('Die Testmeldung ist verschickt.')).toBeVisible();
+  await page.screenshot({ path: `${pictures}/kanal.png` });
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByTestId('channel-Webhook')).toContainText('an 127.0.0.1:8080');
+  await page.getByTestId('channel-Webhook').getByRole('button', { name: 'Testen' }).click();
+  await expect(page.getByTestId('channel-Webhook')).toContainText('Zuletzt angekommen');
+  await page.screenshot({ path: `${pictures}/meldungen.png` });
+
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/');
   await expect(row('modgud_system')).toBeVisible();

@@ -148,8 +148,8 @@ public sealed class Database
 
     // Access
 
-    private static string? Text(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
-    private static DateTimeOffset? Time(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : DateTimeOffset.Parse(r.GetString(i), CultureInfo.InvariantCulture);
+    internal static string? Text(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+    internal static DateTimeOffset? Time(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : DateTimeOffset.Parse(r.GetString(i), CultureInfo.InvariantCulture);
 
     private SqliteConnection Open()
     {
@@ -168,7 +168,7 @@ public sealed class Database
         return command;
     }
 
-    private List<T> Query<T>(string sql, Func<SqliteDataReader, T> read, params object?[] values)
+    internal List<T> Query<T>(string sql, Func<SqliteDataReader, T> read, params object?[] values)
     {
         using var connection = Open();
         using var command = Command(connection, null, sql, values);
@@ -178,21 +178,21 @@ public sealed class Database
         return rows;
     }
 
-    private void Execute(string sql, params object?[] values)
+    internal void Execute(string sql, params object?[] values)
     {
         using var connection = Open();
         using var command = Command(connection, null, sql, values);
         command.ExecuteNonQuery();
     }
 
-    private long Insert(string sql, params object?[] values)
+    internal long Insert(string sql, params object?[] values)
     {
         using var connection = Open();
         using var command = Command(connection, null, sql + " returning id", values);
         return (long)command.ExecuteScalar()!;
     }
 
-    private void InTransaction(Action<Action<string, object?[]>> work)
+    internal void InTransaction(Action<Action<string, object?[]>> work)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();

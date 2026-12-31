@@ -10,6 +10,7 @@ const pages = [
   { name: 'databases', label: 'Quellen', icon: 'database' },
   { name: 'schedules', label: 'Zeitpläne', icon: 'calendar-clock' },
   { name: 'runs', label: 'Verlauf', icon: 'history' },
+  { name: 'notifications', label: 'Meldungen', icon: 'bell' },
   { name: 'settings', label: 'Einstellungen', icon: 'settings' },
 ];
 const narrow = matchMedia('(max-width: 900px)');

@@ -54,7 +54,7 @@ public sealed class BucketJob(PgTools tools, Secrets secrets, IBackupStore store
                 else
                 {
                     BucketObject? copy = null;
-                    try { copy = await Copy(s3, bucket, o.Key, folder, stop); }
+                    try { copy = await Copy(s3, bucket, o.Key, o.Size > 0, folder, stop); }
                     catch (AmazonS3Exception e) when (e.StatusCode != 0)
                     {
                         missing.Add(o.Key);
@@ -113,23 +113,29 @@ public sealed class BucketJob(PgTools tools, Secrets secrets, IBackupStore store
     private static long Whole(DateTimeOffset at) => at.ToUnixTimeSeconds();
 
     /// <summary>Null when the file was deleted since the bucket was listed.</summary>
-    private async Task<BucketObject?> Copy(IAmazonS3 s3, string bucket, string key, string folder, CancellationToken ct)
+    private async Task<BucketObject?> Copy(IAmazonS3 s3, string bucket, string key, bool hasContent, string folder, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                using var response = await s3.GetObjectAsync(new GetObjectRequest { BucketName = bucket, Key = key }, ct);
-                return await Keep(response, key, folder, ct);
+                if (!hasContent)
+                {
+                    var empty = await s3.GetObjectMetadataAsync(bucket, key, ct);
+                    if (empty.ContentLength == 0) return await Keep(Stream.Null, 0, empty.ETag, empty.LastModified, empty.Headers, empty.Metadata, key, folder, ct);
+                }
+                // The library takes the ETag for an MD5 and fails when it is none, unless a range is asked for. SeaweedFS has others for files that did not come over S3.
+                using var response = await s3.GetObjectAsync(new GetObjectRequest { BucketName = bucket, Key = key, ByteRange = new ByteRange("bytes=0-") }, ct);
+                return await Keep(response.ResponseStream, response.ContentLength, response.ETag, response.LastModified, response.Headers, response.Metadata, key, folder, ct);
             }
-            catch (AmazonS3Exception e) when (e.ErrorCode == "NoSuchKey") { return null; }
+            catch (AmazonS3Exception e) when (e.ErrorCode is "NoSuchKey" or "NotFound") { return null; }
             // The connection broke in the middle of a file.
             catch (Exception e) when (attempt < 3 && e is not (AmazonS3Exception { StatusCode: not 0 } or OperationCanceledException)) { await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct); }
             catch (Exception e) when (e is not (AmazonS3Exception { StatusCode: not 0 } or OperationCanceledException or UserError)) { throw S3.Explain($"„{key}“", e); }
         }
     }
 
-    private async Task<BucketObject> Keep(GetObjectResponse response, string key, string folder, CancellationToken ct)
+    private async Task<BucketObject> Keep(Stream content, long length, string etag, DateTime? lastModified, HeadersCollection headers, MetadataCollection metadata, string key, string folder, CancellationToken ct)
     {
         var blob = Guid.NewGuid().ToString("n");
         var place = Catalog.BlobKey(folder, blob);
@@ -137,16 +143,16 @@ public sealed class BucketJob(PgTools tools, Secrets secrets, IBackupStore store
         var sha = "";
         await store.Write(place, async stream =>
         {
-            await using var plain = new MeteredStream(response.ResponseStream);
+            await using var plain = new MeteredStream(content);
             var cipher = new MeteredStream(stream);
             await Pipeline.Run([tools.Encrypt()], plain, cipher, ct);
             (size, sha, stored) = (plain.Count, plain.Sha256(), cipher.Count);
         }, ct);
-        if (size != response.ContentLength) throw new UserError($"„{key}“ kam unvollständig an.");
+        if (size != length) throw new UserError($"„{key}“ kam unvollständig an.");
         await CopyTo(folder, blob, sha, Stream.Null, ct);
-        var metadata = response.Metadata.Keys.ToDictionary(k => k, k => response.Metadata[k]);
-        return new(key, size, response.ETag, response.LastModified is { } at ? at.ToUniversalTime() : default, sha, blob, stored,
-            response.Headers.ContentType, Text(response.Headers.CacheControl), Text(response.Headers.ContentDisposition), Text(response.Headers.ContentEncoding), metadata.Count == 0 ? null : metadata);
+        var own = metadata.Keys.ToDictionary(k => k, k => metadata[k]);
+        return new(key, size, etag, lastModified is { } at ? at.ToUniversalTime() : default, sha, blob, stored,
+            headers.ContentType, Text(headers.CacheControl), Text(headers.ContentDisposition), Text(headers.ContentEncoding), own.Count == 0 ? null : own);
 
         static string? Text(string? value) => string.IsNullOrEmpty(value) ? null : value;
     }

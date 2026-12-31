@@ -1,6 +1,6 @@
 # Betrieb
 
-Die App ist ein Container auf dem NAS. Sie holt die Backups von den PostgreSQL-Servern ab. Die Server selbst haben keinen Zugang zu ihnen.
+Die App ist ein Container auf dem NAS. Sie holt die Backups von den PostgreSQL-Servern und S3-Speichern ab. Die Server selbst haben keinen Zugang zu ihnen.
 
 ## Installieren
 
@@ -54,12 +54,27 @@ Statt Schritt 4, auch beim Aktualisieren:
 
 Am besten mit einem Superuser. Ein Benutzer, der nur `pg_read_all_data` hat, reicht zum Sichern der meisten Datenbanken. Dann fehlen im Backup aber die Passwörter der Rollen, und wiederherstellen kann er nicht.
 
+## Zugang zu einem S3-Speicher
+
+Die App spricht mit jedem Server, der S3 kann, etwa SeaweedFS, Garage oder Hetzner Object Storage. Zum Sichern genügt ein Schlüssel, der Buckets auflisten und lesen darf. Zum Zurücklegen von Dateien muss er auch schreiben dürfen. Bei SeaweedFS steht das in der Datei, auf die `-s3.config` zeigt:
+
+```json
+{ "name": "backupall", "credentials": [{ "accessKey": "<schlüssel>", "secretKey": "<geheim>" }], "actions": ["List", "Read"] }
+```
+
+„Verbindung testen“ sieht in jeden Bucket hinein und nennt die, bei denen Rechte fehlen.
+
+- Der erste Lauf kopiert alles, jeder weitere nur neue und geänderte Dateien. Trotzdem ist jeder Stand vollständig.
+- Was im Bucket gelöscht wird, bleibt in den früheren Ständen, bis deren Aufbewahrung endet.
+- Gesichert werden Inhalt, Dateityp und Metadaten, aber nicht Rechte, Tags, Einstellungen des Buckets und ältere Versionen einer Datei.
+- Kann der Server einzelne Dateien nicht lesen, wird der Rest trotzdem gesichert. Der Lauf gilt als gescheitert und nennt die Dateien, und ältere Stände bleiben. Ebenso, wenn ein Bucket auf einmal leer ist.
+
 ## Was wo liegt
 
 | Ordner | Inhalt |
 | --- | --- |
-| `/data` | Server, Regeln, Zeitpläne, Verlauf, dazu `secret.key` (für die Passwörter der Server) und `backup.key` (für die Backups) |
-| `/backups` | Je Backup ein Ordner `<server>/<datenbank>/<zeit>` mit Dump, Rollen und Beschreibung |
+| `/data` | Server, Regeln, Zeitpläne, Verlauf, dazu `secret.key` (für die Passwörter und Schlüssel der Quellen) und `backup.key` (für die Backups) |
+| `/backups` | Je Backup ein Ordner `<server>/<datenbank>/<zeit>` mit Dump, Rollen und Beschreibung. Bei einem Bucket hat jeder Stand die Liste seiner Dateien, sie selbst liegen in `<server>/<bucket>/objects` |
 | `/work` | Platz für Probe-Restores, das Eineinhalbfache der größten Datenbank |
 
 Geht `/data` verloren, findet eine neue Installation alle Backups wieder. Lesen kann sie diese nur mit dem alten Schlüssel: Vor dem ersten Start `backup.key` mit dem aufgehobenen Schlüssel in `/data` anlegen. Heißt der Server wieder gleich, gehören die alten Backups wieder zu ihm.

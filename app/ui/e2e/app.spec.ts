@@ -17,7 +17,7 @@ test('from the setup to a restored database', async ({ page }) => {
   await page.getByText('außerhalb des NAS gespeichert').click();
   await page.getByRole('button', { name: 'Weiter' }).click();
 
-  await page.getByRole('button', { name: 'Server hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Quelle hinzufügen' }).click();
   await dialog.getByLabel('Name', { exact: true }).fill('Prod');
   await dialog.getByLabel('Adresse').fill('quelle');
   await dialog.getByLabel('Passwort', { exact: true }).fill('falsch');
@@ -52,7 +52,7 @@ test('from the setup to a restored database', async ({ page }) => {
   await expect(page.getByText('Mo, Do um 04:30')).toBeVisible();
   await page.getByRole('button', { name: 'Jetzt sichern' }).click();
 
-  await page.getByRole('link', { name: 'Datenbanken' }).click();
+  await page.getByRole('link', { name: 'Quellen' }).click();
   for (const name of ['modgud_system', 'modgud_kunde1']) await expect(row(name).getByRole('button', { name: '1 Backup' })).toBeVisible();
   await expect(row('modgud_test').getByRole('button', { name: /Backup/ })).toHaveCount(0);
   await page.screenshot({ path: `${pictures}/datenbanken.png` });
@@ -68,7 +68,7 @@ test('from the setup to a restored database', async ({ page }) => {
   await expect(page.getByTestId('run-restore-kopie')).toContainText('fertig');
 
   // Over an existing database, only after its name was typed.
-  await page.getByRole('link', { name: 'Datenbanken' }).click();
+  await page.getByRole('link', { name: 'Quellen' }).click();
   await row('modgud_system').getByRole('button', { name: '1 Backup' }).click();
   await dialog.getByRole('button', { name: 'Wiederherstellen' }).click();
   await dialog.getByLabel(/^Zieldatenbank/).fill('kopie');

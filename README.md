@@ -1,13 +1,13 @@
 # backupall
 
-Sichert PostgreSQL-Datenbanken und spielt sie wieder ein. Man richtet nur den Server ein: Die Datenbanken findet die App selbst, und Regeln wie `shop_*` nehmen auch künftige mit.
+Sichert PostgreSQL-Datenbanken und die Dateien von S3-Speichern und spielt sie wieder ein. Man richtet nur den Server ein: Datenbanken und Buckets findet die App selbst, und Regeln wie `shop_*` nehmen auch künftige mit.
 
 - **Nach Zeitplan sichern**, mit einer Aufbewahrung, die alte Backups erst nach einem neuen, gelungenen entfernt
 - **Verschlüsselt ablegen**, in einfachen Ordnern, die sich auch ohne die App einspielen lassen
 - **Prüfen**: Jedes Backup wird zurückgelesen, auf Wunsch auch probeweise eingespielt
-- **Wiederherstellen**: Das Ziel bleibt unberührt, bis die neue Datenbank vollständig ist
+- **Wiederherstellen**: Eine Datenbank bleibt unberührt, bis die neue vollständig ist. Dateien lassen sich einzeln herunterladen oder in den Bucket zurücklegen
 
-Alles läuft in einem Container, auch die Werkzeuge von PostgreSQL 17, 18 und 19.
+Von einem Bucket wird nur kopiert, was neu oder geändert ist, und trotzdem ist jeder Stand vollständig. Alles läuft in einem Container, auch die Werkzeuge von PostgreSQL 17, 18 und 19.
 
 ## Starten
 
@@ -50,7 +50,7 @@ Braucht Docker, .NET 11, Node 22 mit pnpm, `shellcheck` und `actionlint`.
 
 | Befehl | Zweck |
 | --- | --- |
-| `./check` | Alle Prüfungen, auch gegen echte PostgreSQL-Server 17, 18 und 19 und einmal durch die App im Browser |
+| `./check` | Alle Prüfungen, auch gegen echte PostgreSQL-Server 17, 18 und 19 und ein echtes SeaweedFS, und einmal durch die App im Browser |
 | `./check ui` | Nur ein Teil: `scripts`, `audit`, `dotnet`, `ui` oder `image` |
 | `docker build -f app/docker/Dockerfile -t backupall:local .` | Image bauen |
 | `cd app/ui && pnpm dev` | Oberfläche allein, mit `BACKUPALL_URL` als Adresse einer laufenden App |

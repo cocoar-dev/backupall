@@ -99,7 +99,7 @@ async function backup() {
               <span v-else-if="d.state === 'excluded'" class="muted">ausgenommen</span>
               <CoarTag v-else-if="d.state === 'paused'" size="s">pausiert</CoarTag>
               <span v-else-if="d.name === 'postgres'" class="muted">Systemdatenbank</span>
-              <CoarTag v-else-if="!d.goneAt" size="s" variant="warning">nicht gesichert</CoarTag>
+              <CoarTag v-else-if="!d.goneAt" size="s" variant="warning">{{ d.last ? 'kein Zeitplan' : 'nicht gesichert' }}</CoarTag>
             </td>
             <td>
               <template v-if="running(d)"><CoarTag size="s" variant="info">{{ running(d)!.status === 'queued' ? 'wartet' : running(d)!.step }}</CoarTag> <span class="muted small">{{ progress(d) }}</span></template>

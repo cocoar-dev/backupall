@@ -48,6 +48,7 @@ public static class S3
         AmazonS3Exception { ErrorCode: "NoSuchBucket" } => $"{what}: Diesen Bucket gibt es nicht.",
         AmazonS3Exception { StatusCode: HttpStatusCode.Forbidden } => $"{what}: Der Server lehnt den Zugriff ab. Dem Zugangsschlüssel fehlen Rechte.",
         AmazonS3Exception { StatusCode: not 0 } s => $"{what}: Der Server antwortet mit einem Fehler ({(int)s.StatusCode} {s.ErrorCode}). {s.Message}".TrimEnd(),
-        _ => $"Der S3-Server ist nicht erreichbar: {(e.InnerException ?? e).Message}",
+        HttpRequestException or IOException or TimeoutException or AmazonServiceException => $"Der S3-Server ist nicht erreichbar: {(e.InnerException ?? e).Message}",
+        _ => $"{what}: {e.Message}",
     }, e);
 }

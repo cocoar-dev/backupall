@@ -23,7 +23,7 @@ public sealed class Weed : IAsyncLifetime
               {"name":"leser","credentials":[{"accessKey":"leser","secretKey":"geheim"}],"actions":["Read","List"]},
               {"name":"halb","credentials":[{"accessKey":"halb","secretKey":"geheim"}],"actions":["List"]}]}
             """);
-        _process = Process.Start(new ProcessStartInfo("weed", ["mini", "-dir=" + Path.Combine(_folder, "data"), "-s3.config=" + config, "-ip=127.0.0.1"]) { RedirectStandardError = true, RedirectStandardOutput = true, WorkingDirectory = _folder })!;
+        _process = Process.Start(new ProcessStartInfo("weed", ["mini", "-dir=" + Directory.CreateDirectory(Path.Combine(_folder, "data")).FullName, "-s3.config=" + config, "-ip=127.0.0.1"]) { RedirectStandardError = true, RedirectStandardOutput = true, WorkingDirectory = _folder })!;
         _process.OutputDataReceived += (_, _) => { };
         _process.ErrorDataReceived += (_, _) => { };
         _process.BeginOutputReadLine();
@@ -123,7 +123,12 @@ public sealed class BucketTests(Weed weed) : IClassFixture<Weed>
         var large = new byte[70 << 20];
         new Random(1).NextBytes(large);
         await weed.Client.PutObjectAsync(new() { BucketName = bucket, Key = "groß.bin", InputStream = new MemoryStream(large), ContentType = "application/x-groß".Replace("ß", "ss"), Headers = { CacheControl = "max-age=60" }, Metadata = { ["farbe"] = "blau" } });
+        // Files that did not come over S3 have an ETag that is no MD5.
+        using (var http = new HttpClient())
+            foreach (var (name, text) in new[] { ("daneben.txt", "z"), ("daneben-leer.txt", "") })
+                (await http.PutAsync($"http://127.0.0.1:8888/buckets/{bucket}/{name}", new StringContent(text))).EnsureSuccessStatusCode();
         var keys = await weed.Keys(bucket);
+        Assert.Equal(6, keys.Length);
         var state = await Backup(world, server, bucket);
 
         var target = bucket + "-neu";

@@ -45,6 +45,13 @@ const file = (key: string) => `/api/bucket/file?id=${id}&key=${encodeURIComponen
 const keys = computed(() => [...picked.value.keys()]);
 const zip = computed(() => `/api/bucket/zip?id=${id}${keys.value.map((k) => `&select=${encodeURIComponent(k)}`).join('')}`);
 
+function download(url: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '';
+  link.click();
+}
+
 const servers = computed(() => overview.value!.servers.filter((s) => s.kind === 's3'));
 const putting = ref(false);
 const busy = ref(false);
@@ -110,18 +117,18 @@ async function start() {
             <td class="check"><CoarCheckbox size="s" :model-value="picked.has(f.key) || within(f.key)" :disabled="within(f.key)" :label="`${short(f.key)} auswählen`" @update:model-value="(on: boolean) => pick(f.key, on, f)" /></td>
             <td class="name">{{ short(f.key) }}</td>
             <td class="number nowrap">{{ size(f.size) }}</td><td class="nowrap muted">{{ when(f.lastModified) }}</td>
-            <td><div class="actions"><a :href="file(f.key)" download :aria-label="`${short(f.key)} herunterladen`">Herunterladen</a></div></td>
+            <td><div class="actions"><CoarButton variant="ghost" size="s" icon-start="download" :aria-label="`${short(f.key)} herunterladen`" @click="download(file(f.key))" /></div></td>
           </tr>
         </tbody>
       </CoarTable>
       <p v-if="!content.folders.length && !content.files.length" class="muted none">{{ search ? 'Nichts gefunden.' : 'Hier ist nichts.' }}</p>
       <p v-if="content.more" class="muted none">{{ content.more }} weitere werden nicht angezeigt. Die Suche grenzt ein.</p>
     </div>
-    <CoarDialogFooter>
+    <CoarDialogFooter class="foot">
       <span class="muted grow">{{ what }}</span>
       <CoarButton v-if="picked.size" variant="ghost" @click="picked = new Map()">Auswahl aufheben</CoarButton>
-      <a class="zip" :href="zip" download>Als ZIP herunterladen</a>
-      <CoarButton icon-start="archive-restore" :disabled="!servers.length" @click="putting = true">In den Bucket zurücklegen…</CoarButton>
+      <CoarButton variant="secondary" icon-start="download" @click="download(zip)">Als ZIP</CoarButton>
+      <CoarButton icon-start="archive-restore" :disabled="!servers.length" @click="putting = true">Zurücklegen…</CoarButton>
     </CoarDialogFooter>
   </div>
 </template>
@@ -137,5 +144,6 @@ async function start() {
 .number { text-align: right; }
 .name { overflow-wrap: anywhere; min-width: 160px; }
 .none { padding: 12px 4px; }
-.zip { padding: 0 8px; }
+.foot { flex-wrap: wrap; }
+.foot .grow, .crumbs { flex-basis: 180px; }
 </style>

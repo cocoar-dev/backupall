@@ -49,7 +49,7 @@ ARG VERSION=0.0.0
 RUN dotnet publish app/Backupall -c Release --no-restore -o /out -p:Version=$VERSION
 
 FROM tools
-LABEL org.opencontainers.image.title="backupall" org.opencontainers.image.description="Backs up and restores PostgreSQL databases"
+LABEL org.opencontainers.image.title="backupall" org.opencontainers.image.description="Backs up and restores PostgreSQL databases and S3 buckets"
 WORKDIR /app
 COPY --from=platform /out ./
 COPY --from=ui /src/dist ./wwwroot/

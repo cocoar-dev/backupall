@@ -139,7 +139,7 @@ public sealed class ReportTests
         Assert.Equal(["s3", "postgres"], world.Db.Snapshots(Day("2026-05-04"), Day("2026-05-04")).Select(s => s.Kind).OrderDescending());
 
         // The current day changes, one that is over does not.
-        world.Catalog.Delete(world.Catalog.Of("quelle", "shop").MinBy(b => b.Manifest.CreatedAt)!.Manifest.Id);
+        await world.Catalog.Delete(world.Catalog.Of("quelle", "shop").MinBy(b => b.Manifest.CreatedAt)!.Manifest.Id);
         snapshots.Take(At("2026-05-04T21:59Z"));
         world.Db.DeleteServer(world.Db.Servers()[0].Id);
         await Store(world, "2026-05-05T01:30Z", size: 5);

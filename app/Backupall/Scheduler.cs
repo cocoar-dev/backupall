@@ -76,13 +76,13 @@ public sealed class Scheduler(Database db, Catalog catalog, Runner runner, Inven
     }
 }
 
-/// <summary>Knows which databases a server has.</summary>
-public sealed class Inventory(Database db, BackupJob backups)
+/// <summary>Knows which databases or buckets a server has.</summary>
+public sealed class Inventory(Database db, BackupJob backups, BucketJob buckets)
 {
     public async Task<string?> Refresh(Server server, CancellationToken ct)
     {
         string? error = null;
-        try { db.SetDatabases(server.Id, await PgServer.Databases(backups.EndpointOf(server), ct)); }
+        try { db.SetDatabases(server.Id, server.Kind == Server.S3 ? await buckets.Buckets(server, ct) : await PgServer.Databases(backups.EndpointOf(server), ct)); }
         catch (UserError e) { error = e.Message; }
         db.SetServerState(server.Id, error);
         return error;

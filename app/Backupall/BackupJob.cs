@@ -8,6 +8,9 @@ public sealed class Progress
 {
     public long Bytes { get; set; }
     public string Step { get; set; } = "";
+    /// <summary>Of a bucket: files that are done, and how many there are.</summary>
+    public int Done;
+    public int Total { get; set; }
 }
 
 public sealed class BackupJob(PgTools tools, Secrets secrets, IBackupStore store, Catalog catalog)
@@ -47,7 +50,7 @@ public sealed class BackupJob(PgTools tools, Secrets secrets, IBackupStore store
         }
         catch
         {
-            try { catalog.Delete(id); }
+            try { catalog.Discard(id); }
             catch (IOException) { /* The store is gone. The next start of the app removes the rest. */ }
             throw;
         }

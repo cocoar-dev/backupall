@@ -3,6 +3,7 @@ import { CoarButton, CoarNotice, CoarSegmentedControl, CoarTag, CoarTextInput, u
 import { computed, ref } from 'vue';
 import { type Backup, type DatabaseRow, overview, type Server } from '../api';
 import BackupsDialog from '../components/BackupsDialog.vue';
+import BucketFilesDialog from '../components/BucketFilesDialog.vue';
 import RestoreDialog from '../components/RestoreDialog.vue';
 import ServerDialog from '../components/ServerDialog.vue';
 import ServerPanel from '../components/ServerPanel.vue';
@@ -25,34 +26,35 @@ const filters = computed(() => [
 const shown = (server: Server) => server.databases.filter((d) => d.name.toLowerCase().includes(search.value.trim().toLowerCase())
   && (filter.value === 'all' || (filter.value === 'open' ? isGap(d) : isFailed(d))));
 
-const addServer = () => dialog.open(ServerDialog, { title: 'Server hinzufügen' });
+const addServer = () => dialog.open(ServerDialog, { title: 'Quelle hinzufügen' });
 const restore = (backups: Backup[]) => dialog.open(RestoreDialog, { title: 'Wiederherstellen', closeOnBackdropClick: false }, { backups });
 async function openBackups(serverKey: string, database: string) {
   const chosen = await dialog.open<Backup>(BackupsDialog, { title: `Backups von ${database}`, size: 'xl' }, { serverKey, database }).result.catch(() => undefined);
-  if (chosen) restore([chosen]);
+  if (chosen?.bucket) dialog.open(BucketFilesDialog, { title: `${database}, Stand ${when(chosen.createdAt)}`, size: 'xl', closeOnBackdropClick: false }, { backup: chosen });
+  else if (chosen) restore([chosen]);
 }
 </script>
 
 <template>
   <div class="page">
     <div class="row">
-      <h1 class="grow">Datenbanken</h1>
-      <CoarButton icon-start="plus" @click="addServer">Server</CoarButton>
+      <h1 class="grow">Quellen</h1>
+      <CoarButton icon-start="plus" @click="addServer">Quelle</CoarButton>
     </div>
     <div v-if="!data.servers.length" class="panel empty stack">
-      <h2>Noch kein Server</h2>
-      <p class="muted">Richte einen PostgreSQL-Server ein. Seine Datenbanken findet die App selbst.</p>
-      <div><CoarButton icon-start="plus" @click="addServer">Server hinzufügen</CoarButton></div>
+      <h2>Noch keine Quelle</h2>
+      <p class="muted">Richte einen PostgreSQL-Server oder einen S3-Speicher ein. Datenbanken und Buckets findet die App selbst.</p>
+      <div><CoarButton icon-start="plus" @click="addServer">Quelle hinzufügen</CoarButton></div>
     </div>
     <template v-else>
       <div class="row">
-        <CoarTextInput v-model="search" class="search" placeholder="Datenbank suchen" clearable aria-label="Datenbank suchen" />
+        <CoarTextInput v-model="search" class="search" placeholder="Datenbank oder Bucket suchen" clearable aria-label="Datenbank oder Bucket suchen" />
         <CoarSegmentedControl v-model="filter" :options="filters" aria-label="Anzeige" />
       </div>
       <ServerPanel v-for="server in data.servers" :key="server.id" :server="server" :databases="shown(server)" @backups="openBackups(server.key, $event)" @restore="restore" />
     </template>
     <section v-if="data.orphans.length" class="panel">
-      <header class="tight"><h2>Nur noch als Backup</h2><p class="muted small">Zu diesen Backups ist kein Server oder keine Datenbank mehr eingerichtet.</p></header>
+      <header class="tight"><h2>Nur noch als Backup</h2><p class="muted small">Zu diesen Backups ist keine Quelle mehr eingerichtet.</p></header>
       <ul>
         <li v-for="orphan in data.orphans" :key="`${orphan.serverKey}/${orphan.database}`" class="row">
           <strong>{{ orphan.database }}</strong><CoarTag size="s">{{ orphan.serverName }}</CoarTag>
@@ -61,7 +63,7 @@ async function openBackups(serverKey: string, database: string) {
         </li>
       </ul>
     </section>
-    <CoarNotice v-if="filter !== 'all' && data.servers.every((s) => !shown(s).length)" variant="success">{{ filter === 'open' ? 'Jede Datenbank ist gesichert oder bewusst ausgenommen.' : 'Kein Fehler beim letzten Backup.' }}</CoarNotice>
+    <CoarNotice v-if="filter !== 'all' && data.servers.every((s) => !shown(s).length)" variant="success">{{ filter === 'open' ? 'Alles ist gesichert oder bewusst ausgenommen.' : 'Kein Fehler beim letzten Backup.' }}</CoarNotice>
   </div>
 </template>
 

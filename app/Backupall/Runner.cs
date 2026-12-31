@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Backupall;
 
 /// <summary>Carries out what is queued: backups as many at once as the server allows, restores and trials one at a time.</summary>
-public sealed class Runner(Database db, Catalog catalog, BackupJob backups, RestoreJob restores, Inventory inventory, ILogger<Runner> log) : BackgroundService
+public sealed class Runner(Database db, Catalog catalog, BackupJob backups, RestoreJob restores, BucketJob buckets, BucketRestoreJob bucketRestores, Inventory inventory, ILogger<Runner> log) : BackgroundService
 {
     private sealed record Active(Run Run, Progress Progress, CancellationTokenSource Cancel);
 
@@ -22,6 +22,9 @@ public sealed class Runner(Database db, Catalog catalog, BackupJob backups, Rest
 
     public bool Restore(Server target, RestoreRequest request) =>
         Add("restore", target, request.TargetName, "manual", request.BackupId, JsonSerializer.Serialize(request, Json.Web));
+
+    public bool Restore(Server target, BucketRestoreRequest request) =>
+        Add("restore", target, request.Bucket, "manual", request.BackupId, JsonSerializer.Serialize(request, Json.Web));
 
     private bool Add(string kind, Server server, string database, string trigger, string? backupId, string? detail)
     {
@@ -49,6 +52,7 @@ public sealed class Runner(Database db, Catalog catalog, BackupJob backups, Rest
         // Backups and trials that the last stop interrupted run again. A restore needs somebody to look at it.
         foreach (var run in db.OpenRuns())
             if (run.Kind != "restore") db.RequeueRun(run.Id);
+            else if (db.Servers().Any(s => s.Id == run.ServerId && s.Kind == Server.S3)) db.EndRun(run.Id, "failed", "Die App wurde dabei beendet. Was schon zurückgelegt war, liegt im Bucket. Ein neuer Restore macht dort weiter.", 0, null);
             else db.EndRun(run.Id, "failed", $"Die App wurde dabei beendet. Bitte auf dem Server nach {PgServer.NewPrefix}{run.Id} und {PgServer.OldPrefix}{run.Id} sehen.", 0, null);
 
         while (!stopping.IsCancellationRequested)
@@ -101,12 +105,24 @@ public sealed class Runner(Database db, Catalog catalog, BackupJob backups, Rest
             switch (run.Kind)
             {
                 case "backup":
-                    var manifest = await backups.Run(server, run.Database, run.Trigger, progress, cancel.Token);
-                    (backupId, bytes) = (manifest.Id, manifest.Files.Sum(f => f.Size));
-                    message = Expire(server, run);
+                    var manifest = server.Kind == Server.S3 ? await buckets.Run(server, run.Database, run.Trigger, progress, cancel.Token) : await backups.Run(server, run.Database, run.Trigger, progress, cancel.Token);
+                    (backupId, bytes) = (manifest.Id, manifest.StoredBytes());
+                    if (BucketJob.Doubt(manifest, catalog) is { } doubt)
+                    {
+                        // The state stays, but nothing older goes for it.
+                        db.EndRun(run.Id, "failed", doubt, bytes, backupId);
+                        return;
+                    }
+                    message = await Expire(server, run);
                     break;
                 case "probe":
-                    message = await restores.Probe(run.BackupId!, progress, cancel.Token);
+                    message = catalog.Get(run.BackupId!).Manifest.Bucket is null
+                        ? await restores.Probe(run.BackupId!, progress, cancel.Token)
+                        : await bucketRestores.Probe(run.BackupId!, progress, cancel.Token);
+                    break;
+                case "restore" when server.Kind == Server.S3:
+                    message = await bucketRestores.Run(JsonSerializer.Deserialize<BucketRestoreRequest>(run.Detail!, Json.Web)!, server, progress, cancel.Token);
+                    await inventory.Refresh(server, CancellationToken.None);
                     break;
                 default:
                     message = await restores.Run(run.Id, JsonSerializer.Deserialize<RestoreRequest>(run.Detail!, Json.Web)!, server, progress, cancel.Token);
@@ -128,12 +144,12 @@ public sealed class Runner(Database db, Catalog catalog, BackupJob backups, Rest
     /// Removes scheduled backups past their time, only after a new one succeeded. What was made by hand or before a
     /// restore stays until somebody deletes it.
     /// </summary>
-    private string? Expire(Server server, Run run)
+    private async Task<string?> Expire(Server server, Run run)
     {
         if (!long.TryParse(run.Detail, out var scheduleId) || db.Schedules().FirstOrDefault(s => s.Id == scheduleId) is not { } schedule) return null;
         var expired = schedule.Retention.Expired(catalog.Of(server.Key, run.Database).Where(b => b.Manifest.Trigger == "schedule"), b => b.Manifest.CreatedAt, db.Zone);
-        try { foreach (var backup in expired) catalog.Delete(backup.Manifest.Id); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Gesichert, aber alte Backups ließen sich nicht löschen: {e.Message}"; }
+        try { await catalog.Delete(expired.Select(b => b.Manifest.Id).ToArray()); }
+        catch (Exception e) when (e is UserError or IOException or UnauthorizedAccessException) { return $"Gesichert, aber alte Backups ließen sich nicht löschen: {e.Message}"; }
         return expired.Count == 0 ? null : $"Alte Backups gelöscht: {expired.Count}.";
     }
 }

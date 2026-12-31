@@ -1,12 +1,17 @@
 namespace Backupall;
 
+public sealed record StoredFile(string Key, long Size);
+
 /// <summary>Where backups lie. A key is a path with slashes, such as <c>server/database/time/backup.json</c>.</summary>
 public interface IBackupStore
 {
     Task Write(string key, Func<Stream, Task> write, CancellationToken ct);
     Stream OpenRead(string key);
     bool Exists(string key);
-    IEnumerable<string> List();
+    /// <summary>Null when it is not there.</summary>
+    long? Size(string key);
+    /// <param name="folder">Empty for all.</param>
+    IEnumerable<StoredFile> List(string folder = "");
     void Delete(string key);
 }
 
@@ -31,10 +36,16 @@ public sealed class FolderStore(string root) : IBackupStore
 
     public bool Exists(string key) => File.Exists(PathOf(key));
 
-    public IEnumerable<string> List() => Directory.Exists(root)
-        ? Directory.EnumerateFiles(root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-            .Select(f => Path.GetRelativePath(root, f).Replace(Path.DirectorySeparatorChar, '/'))
-        : [];
+    public long? Size(string key) => new FileInfo(PathOf(key)) is { Exists: true } file ? file.Length : null;
+
+    public IEnumerable<StoredFile> List(string folder = "")
+    {
+        var start = new DirectoryInfo(folder.Length == 0 ? root : PathOf(folder));
+        return start.Exists
+            ? start.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
+                .Select(f => new StoredFile(Path.GetRelativePath(root, f.FullName).Replace(Path.DirectorySeparatorChar, '/'), f.Length))
+            : [];
+    }
 
     public void Delete(string key)
     {

@@ -10,7 +10,7 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
 {
     public async Task<RestoreCheck> Check(string backupId, Server target, string name, CancellationToken ct)
     {
-        var facts = catalog.Get(backupId).Manifest.Facts;
+        var facts = catalog.Get(backupId).Manifest.Postgres();
         CheckName(name);
         var endpoint = backups.EndpointOf(target);
         var (major, _, superuser) = await PgServer.Version(endpoint, ct);
@@ -33,6 +33,7 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
     public async Task<string> Run(long runId, RestoreRequest request, Server target, Progress progress, CancellationToken ct)
     {
         var manifest = catalog.Get(request.BackupId).Manifest;
+        var facts = manifest.Postgres();
         await catalog.CheckStore();
         progress.Step = "Prüfen";
         var check = await Check(request.BackupId, target, request.TargetName, ct);
@@ -54,9 +55,9 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
         if (check.MissingRoles.Count > 0) await CreateRoles(connection, manifest, check.MissingRoles, ct);
         try
         {
-            await PgServer.Create(connection, fresh, manifest.Facts, ct);
+            await PgServer.Create(connection, fresh, facts, ct);
             await Fill(manifest, endpoint, fresh, progress, ct);
-            await PgServer.ApplyFacts(connection, fresh, manifest.Facts, ct);
+            await PgServer.ApplyFacts(connection, fresh, facts, ct);
 
             // From here on it is quick, and a cancellation would leave the target without a database.
             progress.Step = "Umschalten";
@@ -86,24 +87,25 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
     public async Task<string> Probe(string backupId, Progress progress, CancellationToken ct)
     {
         var manifest = catalog.Get(backupId).Manifest;
+        var facts = manifest.Postgres();
         var clock = Stopwatch.StartNew();
         try
         {
             await catalog.CheckStore();
             var free = new DriveInfo(options.WorkFolder).AvailableFreeSpace;
-            if (free < manifest.Facts.Size * 1.5) throw new UserError($"Für die Probe ist zu wenig Platz im Arbeitsordner: {free / 1_000_000} MB frei, die Datenbank hat {manifest.Facts.Size / 1_000_000} MB.");
+            if (free < facts.Size * 1.5) throw new UserError($"Für die Probe ist zu wenig Platz im Arbeitsordner: {free / 1_000_000} MB frei, die Datenbank hat {facts.Size / 1_000_000} MB.");
             progress.Step = "Server starten";
-            await using var postgres = await TemporaryPostgres.Start(options, tools, manifest.ToolMajor, manifest.Facts.Superuser, ct);
+            await using var postgres = await TemporaryPostgres.Start(options, tools, manifest.ToolMajor, facts.Superuser, ct);
             // Roles that exist already are reported as errors, which psql passes over.
             await using (var roles = store.OpenRead($"{backupId}/{Catalog.RolesFile}"))
                 await Pipeline.Run([tools.Decrypt(), tools.Psql(manifest.ToolMajor, postgres.Endpoint)], roles, null, ct);
             await using (var connection = await PgServer.Open(postgres.Endpoint, "postgres", ct))
             {
-                await PgServer.Create(connection, "probe", manifest.Facts, ct);
+                await PgServer.Create(connection, "probe", facts, ct);
                 await Fill(manifest, postgres.Endpoint, "probe", progress, ct);
-                await PgServer.ApplyFacts(connection, "probe", manifest.Facts, ct);
+                await PgServer.ApplyFacts(connection, "probe", facts, ct);
             }
-            var message = manifest.Facts.Tables == 1 ? "1 Tabelle vollständig eingespielt." : $"{manifest.Facts.Tables} Tabellen vollständig eingespielt.";
+            var message = facts.Tables == 1 ? "1 Tabelle vollständig eingespielt." : $"{facts.Tables} Tabellen vollständig eingespielt.";
             await catalog.SetProbe(backupId, new(DateTimeOffset.UtcNow, true, message, Math.Round(clock.Elapsed.TotalSeconds, 1)));
             return message;
         }
@@ -125,7 +127,7 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
             if (dump.Sha256() != file.Sha256) throw new UserError("Die Prüfsumme des Backups stimmt nicht. Die Datei ist beschädigt.");
         }
         var tables = await PgServer.Tables(endpoint, database, ct);
-        if (tables != manifest.Facts.Tables) throw new UserError($"Nach dem Einspielen sind es {tables} Tabellen statt {manifest.Facts.Tables}.");
+        if (tables != manifest.Postgres().Tables) throw new UserError($"Nach dem Einspielen sind es {tables} Tabellen statt {manifest.Postgres().Tables}.");
         progress.Step = "Statistik";
         await using var connection = await PgServer.Open(endpoint, database, ct);
         await PgServer.Execute(connection, "analyze", ct, unlimited: true);

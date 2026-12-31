@@ -74,6 +74,8 @@ public sealed class Database
             run("insert into known_database (server_id, name, size) values ($0, $1, $2) on conflict (server_id, name) do update set size = $2, gone_at = null", [serverId, name, size]);
     });
 
+    public void SetDatabaseSize(long serverId, string name, long size) => Execute("update known_database set size = $2 where server_id = $0 and name = $1", serverId, name, size);
+
     public void ForgetDatabase(long serverId, string name) => InTransaction(run =>
     {
         run("delete from known_database where server_id = $0 and name = $1 and gone_at is not null", [serverId, name]);

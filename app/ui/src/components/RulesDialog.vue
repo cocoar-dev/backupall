@@ -32,15 +32,15 @@ async function save() {
 
 <template>
   <div class="stack">
-    <p class="muted"><code>*</code> steht für beliebigen Text, <code>modgud_*</code> also für alles, was so beginnt. Neue Datenbanken, die passen, sind beim nächsten Lauf automatisch dabei. Treffen mehrere Regeln, gilt die oberste.</p>
+    <p class="muted"><code>*</code> steht für beliebigen Text, <code>modgud_*</code> also für alles, was so beginnt. Was neu dazukommt und passt, ist beim nächsten Lauf automatisch dabei. Treffen mehrere Regeln, gilt die oberste.</p>
     <div v-for="(rule, i) in rules" :key="rule.key" class="panel rule stack" data-testid="rule">
       <div class="fields">
-        <CoarFormField label="Muster"><CoarTextInput v-model="rule.pattern" placeholder="modgud_*" /></CoarFormField>
+        <CoarFormField label="Muster"><CoarTextInput v-model="rule.pattern" :placeholder="server.kind === 's3' ? '*' : 'modgud_*'" /></CoarFormField>
         <CoarFormField label="Zeitplan"><CoarSelect v-model="rule.scheduleId" :options="schedules" /></CoarFormField>
       </div>
       <p class="small" data-testid="hits">
         <template v-if="hits[i]!.length"><strong>{{ hits[i]!.filter((h) => !h.why).length }} Treffer:</strong> <span v-for="(hit, j) in hits[i]" :key="hit.name" :class="{ muted: hit.why }">{{ j ? ', ' : ' ' }}<s v-if="hit.why">{{ hit.name }}</s><template v-else>{{ hit.name }}</template>{{ hit.why ? ` (${hit.why})` : '' }}</span></template>
-        <span v-else class="muted">{{ rule.pattern.trim() ? 'Trifft derzeit keine Datenbank.' : 'Tippe ein Muster, dann siehst du hier die Treffer.' }}</span>
+        <span v-else class="muted">{{ rule.pattern.trim() ? 'Trifft derzeit nichts.' : 'Tippe ein Muster, dann siehst du hier die Treffer.' }}</span>
       </p>
       <div class="row">
         <CoarSwitch :model-value="!rule.paused" label="Aktiv" size="s" @update:model-value="(on: boolean) => (rule.paused = !on)" />

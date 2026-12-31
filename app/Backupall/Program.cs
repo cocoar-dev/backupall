@@ -55,6 +55,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 Api.Map(app);
+BucketApi.Map(app);
 app.MapFallbackToFile("index.html");
 app.Run();
 
@@ -64,5 +65,5 @@ public static class Setup
         .AddSingleton(options)
         .AddSingleton<IBackupStore>(new FolderStore(options.BackupFolder))
         .AddSingleton<Database>().AddSingleton<Secrets>().AddSingleton<Catalog>().AddSingleton<StoreState>().AddSingleton<PgTools>()
-        .AddSingleton<BackupJob>().AddSingleton<RestoreJob>().AddSingleton<Inventory>().AddSingleton<Runner>().AddSingleton<Scheduler>();
+        .AddSingleton<BackupJob>().AddSingleton<RestoreJob>().AddSingleton<BucketJob>().AddSingleton<BucketRestoreJob>().AddSingleton<Inventory>().AddSingleton<Runner>().AddSingleton<Scheduler>();
 }

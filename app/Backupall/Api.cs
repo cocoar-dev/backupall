@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Identity;
 namespace Backupall;
 
 public sealed record PasswordInput(string Password);
-public sealed record ServerInput(string Name, string Host, int Port, string Username, string? Password, int Parallel);
+public sealed record ServerInput(string Name, string Host, int Port, string Username, string? Password, int Parallel, string Kind = Server.Postgres, string? Region = null);
 public sealed record RuleInput(string Pattern, long ScheduleId, bool Paused);
 public sealed record ChoiceInput(string[] Databases, string Mode, long? ScheduleId, bool Paused);
 public sealed record DatabasesInput(string[] Databases);
@@ -98,13 +98,14 @@ public static partial class Api
 
     private static void MapServers(RouteGroupBuilder api)
     {
-        api.MapPost("/servers/test", async (ServerInput input, long? id, Database db, BackupJob jobs, CancellationToken ct) =>
+        api.MapPost("/servers/test", async (ServerInput input, long? id, Database db, BackupJob jobs, Secrets secrets, CancellationToken ct) =>
         {
             Check(input);
-            var password = input.Password is { Length: > 0 } given ? given : id is { } known ? jobs.EndpointOf(db.Server(known)).Password : null;
+            var password = input.Password is { Length: > 0 } given ? given : id is { } known ? secrets.Unprotect(db.Server(known).Password) : null;
+            if (input.Kind == Server.S3) return await TestS3(input, password ?? "", ct);
             var endpoint = new Endpoint(input.Host, input.Port, input.Username, password);
             var (major, version, superuser) = await PgServer.Version(endpoint, ct);
-            return new { major, version, superuser, databases = (await PgServer.Databases(endpoint, ct)).Count };
+            return new { version, superuser, databases = (await PgServer.Databases(endpoint, ct)).Count, denied = Array.Empty<string>() };
         });
         api.MapPost("/servers", async (ServerInput input, Database db, Secrets secrets, Inventory inventory, CancellationToken ct) =>
         {
@@ -112,7 +113,7 @@ public static partial class Api
             var key = NotPlain().Replace(input.Name.Trim().ToLowerInvariant(), "-").Trim('-');
             if (key.Length == 0) throw new UserError("Der Name braucht mindestens einen Buchstaben oder eine Ziffer.");
             if (db.Servers().Any(s => s.Key == key || s.Name == input.Name.Trim())) throw new UserError("Einen Server mit diesem oder einem sehr ähnlichen Namen gibt es schon.");
-            var id = db.AddServer(new(0, key, input.Name.Trim(), input.Host.Trim(), input.Port, input.Username, secrets.Protect(input.Password ?? ""), input.Parallel, null, null));
+            var id = db.AddServer(new(0, key, input.Name.Trim(), input.Host.Trim(), input.Port, input.Username.Trim(), secrets.Protect(input.Password ?? ""), input.Parallel, null, null, input.Kind, input.Region?.Trim()));
             await inventory.Refresh(db.Server(id), ct);
             return new { id };
         });
@@ -120,10 +121,11 @@ public static partial class Api
         {
             Check(input);
             var server = db.Server(id);
+            if (server.Kind != input.Kind) throw new UserError("Die Art eines Servers lässt sich nicht ändern.");
             if (db.Servers().Any(s => s.Id != id && s.Name == input.Name.Trim())) throw new UserError("Einen Server mit diesem Namen gibt es schon.");
             db.UpdateServer(server with
             {
-                Name = input.Name.Trim(), Host = input.Host.Trim(), Port = input.Port, Username = input.Username, Parallel = input.Parallel,
+                Name = input.Name.Trim(), Host = input.Host.Trim(), Port = input.Port, Username = input.Username.Trim(), Parallel = input.Parallel, Region = input.Region?.Trim(),
                 Password = input.Password is { Length: > 0 } ? secrets.Protect(input.Password) : server.Password,
             });
             await inventory.Refresh(db.Server(id), ct);
@@ -164,6 +166,18 @@ public static partial class Api
         api.MapPost("/servers/{id:long}/forget", (long id, DatabasesInput input, Database db) => { foreach (var d in input.Databases) db.ForgetDatabase(id, d); });
     }
 
+    /// <summary>Also looks into every bucket: a key may list the buckets and still not be allowed to read them.</summary>
+    private static async Task<object> TestS3(ServerInput input, string secret, CancellationToken ct)
+    {
+        using var s3 = S3.Connect(input.Host.Trim(), input.Region?.Trim(), input.Username.Trim(), secret);
+        var buckets = await S3.Buckets(s3, ct);
+        var denied = new List<string>();
+        foreach (var bucket in buckets)
+            try { await S3.Objects(s3, bucket, "", ct, limit: 1); }
+            catch (UserError) { denied.Add(bucket); }
+        return new { version = "", superuser = true, databases = buckets.Count, denied };
+    }
+
     private static void MapSchedules(RouteGroupBuilder api)
     {
         api.MapPost("/schedules", (ScheduleInput input, Database db) =>
@@ -193,7 +207,7 @@ public static partial class Api
         var zone = db.Zone;
         var schedules = db.Schedules();
         var next = schedules.ToDictionary(s => s.Id, s => s.Paused ? null : s.Times.Next(now, zone));
-        var newest = catalog.All.GroupBy(b => (b.Manifest.ServerKey, b.Manifest.Database)).ToDictionary(g => g.Key, g => (Last: g.MaxBy(b => b.Manifest.CreatedAt)!, Count: g.Count(), Size: g.Sum(SizeOf)));
+        var newest = catalog.All.GroupBy(b => (b.Manifest.ServerKey, b.Manifest.Database)).ToDictionary(g => g.Key, g => (Last: g.MaxBy(b => b.Manifest.CreatedAt)!, Count: g.Count(), Size: catalog.StoredSize(g.Key.ServerKey, g.Key.Database)));
         var lastRuns = db.LastBackupRuns().Where(r => r.ServerId is not null).ToDictionary(r => (r.ServerId!.Value, r.Database));
         var servers = db.Servers();
         var probes = db.Setting("probes") is { } text ? JsonSerializer.Deserialize<ProbePlan>(text, Json.Web)!.Times : null;
@@ -233,27 +247,28 @@ public static partial class Api
         };
     }
 
-    private static long SizeOf(Backup b) => b.Manifest.Files.Sum(f => f.Size);
-
     private static object Describe(Backup b) => new
     {
-        b.Manifest.Id, b.Manifest.ServerKey, b.Manifest.ServerName, b.Manifest.Database, b.Manifest.CreatedAt, b.Manifest.Trigger, b.Manifest.Seconds, size = SizeOf(b),
-        databaseSize = b.Manifest.Facts.Size, version = b.Manifest.Facts.ServerVersion, b.Manifest.Facts.Tables, b.Manifest.Facts.Extensions, b.Manifest.RolePasswords, b.Probe,
+        b.Manifest.Id, b.Manifest.ServerKey, b.Manifest.ServerName, b.Manifest.Database, b.Manifest.CreatedAt, b.Manifest.Trigger, b.Manifest.Seconds, size = b.Manifest.StoredBytes(), b.Manifest.Bucket,
+        databaseSize = b.Manifest.Facts?.Size ?? b.Manifest.Bucket?.Size, version = b.Manifest.Facts?.ServerVersion, b.Manifest.Facts?.Tables, b.Manifest.Facts?.Extensions, b.Manifest.RolePasswords, b.Probe,
     };
 
     private static object Describe(Run r, Runner runner)
     {
         var progress = runner.ProgressOf(r.Id);
-        return new { r.Id, r.Kind, r.ServerId, r.ServerName, r.Database, r.Status, r.Trigger, r.CreatedAt, r.StartedAt, r.FinishedAt, bytes = progress?.Bytes ?? r.Bytes, step = progress?.Step, r.Message, r.BackupId };
+        return new { r.Id, r.Kind, r.ServerId, r.ServerName, r.Database, r.Status, r.Trigger, r.CreatedAt, r.StartedAt, r.FinishedAt, bytes = progress?.Bytes ?? r.Bytes, step = progress?.Step, done = progress?.Done, total = progress?.Total, r.Message, r.BackupId };
     }
 
     private static void Check(ServerInput input)
     {
         if (string.IsNullOrWhiteSpace(input.Name)) throw new UserError("Der Name fehlt.");
         if (string.IsNullOrWhiteSpace(input.Host)) throw new UserError("Die Adresse fehlt.");
-        if (input.Port is < 1 or > 65535) throw new UserError("Der Port muss zwischen 1 und 65535 liegen.");
-        if (string.IsNullOrWhiteSpace(input.Username)) throw new UserError("Der Benutzer fehlt.");
-        if (input.Parallel is < 1 or > 8) throw new UserError("Gleichzeitig gehen 1 bis 8 Datenbanken.");
+        if (input.Kind is not (Server.Postgres or Server.S3)) throw new UserError("Unbekannte Art von Server.");
+        if (input.Kind == Server.S3 && (!Uri.TryCreate(input.Host.Trim(), UriKind.Absolute, out var address) || address.Scheme is not ("http" or "https") || address.PathAndQuery != "/"))
+            throw new UserError("Die Adresse muss mit http:// oder https:// beginnen und darf keinen Pfad haben, etwa http://192.0.2.10:8333.");
+        if (input.Kind == Server.Postgres && input.Port is < 1 or > 65535) throw new UserError("Der Port muss zwischen 1 und 65535 liegen.");
+        if (string.IsNullOrWhiteSpace(input.Username)) throw new UserError(input.Kind == Server.S3 ? "Der Zugangsschlüssel fehlt." : "Der Benutzer fehlt.");
+        if (input.Parallel is < 1 or > 8) throw new UserError("Gleichzeitig gehen 1 bis 8.");
     }
 
     private static void Check(ScheduleInput input, Database db, long? own)

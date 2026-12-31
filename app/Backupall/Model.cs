@@ -38,12 +38,37 @@ public sealed record Manifest
     public required string Database { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
     public required string Trigger { get; init; }
-    public required int ToolMajor { get; init; }
+    public int ToolMajor { get; init; }
     public required double Seconds { get; init; }
-    public required bool RolePasswords { get; init; }
-    public required DatabaseFacts Facts { get; init; }
+    public bool RolePasswords { get; init; }
+    /// <summary>Of a database. Null when this is the state of a bucket.</summary>
+    public DatabaseFacts? Facts { get; init; }
+    /// <summary>Of a bucket. Null when this is the backup of a database.</summary>
+    public BucketFacts? Bucket { get; init; }
     public required IReadOnlyList<ManifestFile> Files { get; init; }
+
+    /// <summary>What this backup added to the store. For a bucket that is less than its state needs.</summary>
+    public long StoredBytes() => Files.Sum(f => f.Size) + (Bucket?.StoredBytes ?? 0);
+    public DatabaseFacts Postgres() => Facts ?? throw new UserError("Das ist kein Backup einer Datenbank.");
+    public BucketFacts S3() => Bucket ?? throw new UserError("Das ist kein Backup eines Buckets.");
 }
+
+/// <param name="Objects">How many files the state has, copied now or before.</param>
+/// <param name="StoredBytes">What the new and changed files take in the store.</param>
+/// <param name="Missing">Files the server could not deliver. The state is kept, but the run counts as failed.</param>
+public sealed record BucketFacts(long Objects, long Size, long Added, long Changed, long Removed, long StoredBytes, IReadOnlyList<string> Missing);
+
+/// <summary>A file of a bucket in the list of a state.</summary>
+/// <param name="Sha256">Of the content, not of what is stored encrypted.</param>
+/// <param name="Blob">Names the file in the store. States share it as long as the file does not change.</param>
+/// <param name="Stored">Its size in the store.</param>
+public sealed record BucketObject(string Key, long Size, string ETag, DateTimeOffset LastModified, string Sha256, string Blob, long Stored,
+    string? ContentType, string? CacheControl, string? ContentDisposition, string? ContentEncoding, IReadOnlyDictionary<string, string>? Metadata);
+
+/// <param name="Prefix">Goes before each name. Empty puts the files where they were.</param>
+/// <param name="Selection">Names of files, and folders that end with a slash. Empty means everything.</param>
+/// <param name="Overwrite">Also replaces files that are there and differ. Nothing is ever deleted.</param>
+public sealed record BucketRestoreRequest(string BackupId, long TargetServerId, string Bucket, string Prefix, string[] Selection, bool Overwrite, string? ConfirmName = null);
 
 public sealed record ManifestFile(string Name, long Size, string Sha256);
 

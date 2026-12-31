@@ -6,9 +6,12 @@ export type Retention = { last: number; daily: number; weekly: number; monthly: 
 export type Schedule = { id: number; name: string; times: Times; retention: Retention; paused: boolean; nextRun: string | null };
 export type Rule = { id: number; pattern: string; scheduleId: number; paused: boolean };
 export type Probe = { at: string; ok: boolean; message: string; seconds: number };
+export type BucketFacts = { objects: number; size: number; added: number; changed: number; removed: number; storedBytes: number; missing: string[] };
+export type BucketFolder = { key: string; objects: number; size: number; lastModified: string };
+export type BucketFile = { key: string; size: number; lastModified: string; contentType: string | null };
 export type Backup = {
   id: string; serverKey: string; serverName: string; database: string; createdAt: string; trigger: string; seconds: number; size: number; databaseSize: number;
-  version: string; tables: number; extensions: string[]; rolePasswords: boolean; probe: Probe | null;
+  version: string | null; tables: number | null; extensions: string[] | null; rolePasswords: boolean; probe: Probe | null; bucket: BucketFacts | null;
 };
 export type DatabaseState = 'rule' | 'manual' | 'excluded' | 'paused' | 'none';
 export type DatabaseRow = {
@@ -21,7 +24,7 @@ export type Server = {
 export type Orphan = { serverKey: string; serverName: string; database: string; last: Backup; backups: number; backupSize: number };
 export type Run = {
   id: number; kind: 'backup' | 'restore' | 'probe'; serverId: number | null; serverName: string; database: string; status: 'queued' | 'running' | 'ok' | 'failed' | 'cancelled'; trigger: string;
-  createdAt: string; startedAt: string | null; finishedAt: string | null; bytes: number; step: string | null; message: string | null; backupId: string | null;
+  createdAt: string; startedAt: string | null; finishedAt: string | null; bytes: number; step: string | null; done: number | null; total: number | null; message: string | null; backupId: string | null;
 };
 export type Overview = {
   servers: Server[]; orphans: Orphan[]; schedules: Schedule[]; running: Run[]; settings: { timeZone: string; probes: Times | null }; store: { error: string | null; free: number | null; total: number | null };

@@ -151,7 +151,7 @@ public sealed class BackupTests
         var state = world.Get<StoreState>();
         await state.Update();
         Assert.NotNull(state.Error);
-        world.Catalog.Delete(world.Catalog.All.Single().Manifest.Id);
+        await world.Catalog.Delete(world.Catalog.All.Single().Manifest.Id);
         Directory.Delete(world.Options.BackupFolder);
         Directory.Move(world.Options.BackupFolder + "-weg", world.Options.BackupFolder);
         await state.Update();

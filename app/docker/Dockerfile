@@ -25,10 +25,13 @@ FROM source AS test-build
 COPY tests/ tests/
 RUN dotnet build tests/Backupall.Tests -c Release --no-restore -o /tests
 
-# The tests start PostgreSQL servers of every version, which only this image has:
+# The tests start PostgreSQL servers of every version, which only this image has, and an S3 server:
 #   docker run --rm backupall:test
 FROM tools AS test
 COPY --from=test-build /tests /tests
+# An S3 server for the tests of buckets, and what docs/notfall.md needs.
+COPY --from=chrislusf/seaweedfs:4.22 /usr/bin/weed /usr/bin/weed
+RUN apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*
 USER $APP_UID
 ENTRYPOINT ["dotnet", "/tests/Backupall.Tests.dll"]
 

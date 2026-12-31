@@ -6,7 +6,7 @@ import { when } from '../format';
 
 const props = defineProps<{ backups: Backup[]; close: (started?: boolean) => void }>();
 const act = useAction();
-const servers = computed(() => overview.value!.servers.map((s) => ({ value: s.id, label: s.name })));
+const servers = computed(() => overview.value!.servers.filter((s) => s.kind === 'postgres').map((s) => ({ value: s.id, label: s.name })));
 const target = ref<number | null>(overview.value!.servers.find((s) => s.key === props.backups[0]!.serverKey)?.id ?? servers.value[0]?.value ?? null);
 const stamp = (iso: string) => iso.slice(0, 10).replaceAll('-', '');
 const items = reactive(props.backups.map((backup) => ({ backup, name: `${backup.database}_${stamp(backup.createdAt)}`.slice(0, 63), confirm: '', check: null as RestoreCheck | null, error: '' })));

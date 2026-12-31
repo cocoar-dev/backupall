@@ -6,9 +6,15 @@ public sealed class UserError(string message, Exception? inner = null) : Excepti
 public sealed record Options(string DataFolder, string BackupFolder, string WorkFolder, string PostgresFolder);
 
 /// <param name="Key">Names the folder of the backups. Never changes, also when the server is renamed.</param>
+/// <param name="Host">For S3 the whole address, such as <c>http://192.0.2.10:8333</c>, and then without a port of its own.</param>
+/// <param name="Username">For S3 the access key, and the password is its secret.</param>
 /// <param name="Password">Encrypted, see <see cref="Secrets"/>.</param>
+/// <param name="Kind"><c>postgres</c> or <c>s3</c>. What a database is to PostgreSQL, a bucket is to S3.</param>
 public sealed record Server(long Id, string Key, string Name, string Host, int Port, string Username, string Password,
-    int Parallel, string? Error, DateTimeOffset? CheckedAt);
+    int Parallel, string? Error, DateTimeOffset? CheckedAt, string Kind = Server.Postgres, string? Region = null)
+{
+    public const string Postgres = "postgres", S3 = "s3";
+}
 
 public sealed record KnownDatabase(long ServerId, string Name, long Size, DateTimeOffset? GoneAt);
 

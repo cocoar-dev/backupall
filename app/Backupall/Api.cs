@@ -205,7 +205,7 @@ public static partial class Api
                 var choices = db.Choices(s.Id);
                 return new
                 {
-                    s.Id, s.Key, s.Name, s.Host, s.Port, s.Username, s.Parallel, s.Error, s.CheckedAt, rules,
+                    s.Id, s.Kind, s.Key, s.Name, s.Host, s.Port, s.Username, s.Region, s.Parallel, s.Error, s.CheckedAt, rules,
                     databases = db.Databases(s.Id).Select(d =>
                     {
                         var choice = choices.GetValueOrDefault(d.Name);

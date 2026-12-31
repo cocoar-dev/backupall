@@ -16,7 +16,7 @@ export type DatabaseRow = {
   nextRun: string | null; last: Backup | null; backups: number; backupSize: number; error: string | null;
 };
 export type Server = {
-  id: number; key: string; name: string; host: string; port: number; username: string; parallel: number; error: string | null; checkedAt: string | null; rules: Rule[]; databases: DatabaseRow[];
+  id: number; kind: 'postgres' | 's3'; region: string | null; key: string; name: string; host: string; port: number; username: string; parallel: number; error: string | null; checkedAt: string | null; rules: Rule[]; databases: DatabaseRow[];
 };
 export type Orphan = { serverKey: string; serverName: string; database: string; last: Backup; backups: number; backupSize: number };
 export type Run = {

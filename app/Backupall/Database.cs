@@ -32,6 +32,14 @@ public sealed class Database
               finished_at text, bytes integer not null default 0, message text, backup_id text, detail text);
             create index if not exists run_status on run (status);
             """);
+        AddColumn("server", "kind", "text not null default 'postgres'");
+        AddColumn("server", "region", "text");
+    }
+
+    /// <summary>For what a table gained after the first version. It is not in the statement that creates the table.</summary>
+    private void AddColumn(string table, string name, string type)
+    {
+        if (Query("select 1 from pragma_table_info($0) where name = $1", _ => 1, table, name).Count == 0) Execute($"alter table {table} add column {name} {type}");
     }
 
     public string? Setting(string key) => Query("select value from setting where key = $0", r => r.GetString(0), key).FirstOrDefault();
@@ -43,14 +51,14 @@ public sealed class Database
 
     // Servers
 
-    public IReadOnlyList<Server> Servers() => Query("select id, key, name, host, port, username, password, parallel, error, checked_at from server order by name collate nocase",
-        r => new Server(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetString(5), r.GetString(6), r.GetInt32(7), Text(r, 8), Time(r, 9)));
+    public IReadOnlyList<Server> Servers() => Query("select id, key, name, host, port, username, password, parallel, error, checked_at, kind, region from server order by name collate nocase",
+        r => new Server(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetString(5), r.GetString(6), r.GetInt32(7), Text(r, 8), Time(r, 9), r.GetString(10), Text(r, 11)));
     public Server Server(long id) => Servers().FirstOrDefault(s => s.Id == id) ?? throw new UserError("Diesen Server gibt es nicht mehr.");
 
-    public long AddServer(Server s) => Insert("insert into server (key, name, host, port, username, password, parallel) values ($0, $1, $2, $3, $4, $5, $6)",
-        s.Key, s.Name, s.Host, s.Port, s.Username, s.Password, s.Parallel);
-    public void UpdateServer(Server s) => Execute("update server set name = $1, host = $2, port = $3, username = $4, password = $5, parallel = $6 where id = $0",
-        s.Id, s.Name, s.Host, s.Port, s.Username, s.Password, s.Parallel);
+    public long AddServer(Server s) => Insert("insert into server (key, name, host, port, username, password, parallel, kind, region) values ($0, $1, $2, $3, $4, $5, $6, $7, $8)",
+        s.Key, s.Name, s.Host, s.Port, s.Username, s.Password, s.Parallel, s.Kind, s.Region);
+    public void UpdateServer(Server s) => Execute("update server set name = $1, host = $2, port = $3, username = $4, password = $5, parallel = $6, region = $7 where id = $0",
+        s.Id, s.Name, s.Host, s.Port, s.Username, s.Password, s.Parallel, s.Region);
     public void SetServerState(long id, string? error) => Execute("update server set error = $1, checked_at = $2 where id = $0", id, error, DateTimeOffset.UtcNow);
     public void DeleteServer(long id) => Execute("delete from server where id = $0", id);
 

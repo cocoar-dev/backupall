@@ -12,7 +12,8 @@ RUN apt-get update \
  && locale-gen en_US.UTF-8 de_AT.UTF-8 de_DE.UTF-8 \
  && rm -rf /var/lib/apt/lists/*
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0.101 AS source
+# What is built here runs on every architecture, so it is built on the one of the computer.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0.101 AS source
 WORKDIR /src
 COPY global.json Directory.Build.props Backupall.slnx ./
 COPY app/Backupall/Backupall.csproj app/Backupall/
@@ -31,7 +32,7 @@ COPY --from=test-build /tests /tests
 USER $APP_UID
 ENTRYPOINT ["dotnet", "/tests/Backupall.Tests.dll"]
 
-FROM node:22-slim AS ui
+FROM --platform=$BUILDPLATFORM node:22-slim AS ui
 ENV CI=true
 RUN corepack enable
 WORKDIR /src

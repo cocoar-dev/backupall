@@ -9,7 +9,8 @@ const act = useAction();
 const dialog = useDialog();
 const backups = ref<Backup[] | null>(null);
 const load = async () => { backups.value = await call<Backup[]>('GET', `/backups?server=${encodeURIComponent(props.serverKey)}&database=${encodeURIComponent(props.database)}`); };
-watch(() => overview.value?.running.length, () => void act(load), { immediate: true });
+// Not only when something begins or ends: a quick trial is over before anybody sees it run.
+watch(overview, async () => { try { await load(); } catch { /* The next look tries again. */ } }, { immediate: true });
 const changes = (b: BucketFacts) => [[b.added, 'neu'], [b.changed, 'geändert'], [b.removed, 'gelöscht']].filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(', ') || 'nichts geändert';
 const probing = (id: string) => overview.value?.running.some((r) => r.kind === 'probe' && r.backupId === id);
 

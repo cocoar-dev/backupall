@@ -70,7 +70,7 @@ async function backup() {
       <div v-if="server.rules.length" class="row small">
         <CoarTag v-for="rule in server.rules" :key="rule.id" size="s" :variant="rule.paused ? 'neutral' : 'accent'">{{ rule.pattern }} → {{ rule.paused ? 'pausiert' : schedule(rule.scheduleId)?.name }} · {{ hits(rule.id) }}</CoarTag>
       </div>
-      <p v-else class="muted small">Noch keine Regel. Mit einer Regel wie <code>{{ s3 ? '*' : 'modgud_*' }}</code> sind auch künftige {{ s3 ? 'Buckets' : 'Datenbanken' }} automatisch dabei.</p>
+      <p v-else class="muted small">Noch keine Regel. Mit einer Regel wie <code>{{ s3 ? '*' : 'crm_*' }}</code> sind auch künftige {{ s3 ? 'Buckets' : 'Datenbanken' }} automatisch dabei.</p>
     </header>
     <div v-if="selected.length" class="row bulk" role="toolbar" aria-label="Aktionen für die Auswahl">
       <strong>{{ selected.length }} ausgewählt</strong>

@@ -12,12 +12,12 @@ public sealed class BackupTests
     {
         await using var world = new World();
         var (server, postgres) = await world.AddServer(19);
-        await World.Sql(postgres, "postgres", "create database modgud_system", "create database modgud_test", "create database shelf");
+        await World.Sql(postgres, "postgres", "create database crm_system", "create database crm_test", "create database shelf");
         var now = DateTimeOffset.UtcNow;
         var schedule = AddSchedule(world, now.AddDays(-3));
-        world.Db.SetRules(server.Id, [("modgud_*", schedule, false)]);
-        world.Db.SetChoices([new(server.Id, "modgud_test", "exclude", null, false)]);
-        await World.Sql(postgres, "postgres", "create database modgud_neu");
+        world.Db.SetRules(server.Id, [("crm_*", schedule, false)]);
+        world.Db.SetChoices([new(server.Id, "crm_test", "exclude", null, false)]);
+        await World.Sql(postgres, "postgres", "create database crm_neu");
 
         // Three days were missed. They are made up for once.
         await world.Get<Scheduler>().Tick(now, World.Ct);
@@ -25,7 +25,7 @@ public sealed class BackupTests
         await world.Drain();
         await world.Get<Scheduler>().Tick(now.AddSeconds(10), World.Ct);
         Assert.Empty(world.Db.OpenRuns());
-        Assert.Equal(["modgud_neu", "modgud_system"], world.Catalog.All.Select(b => b.Manifest.Database).Order());
+        Assert.Equal(["crm_neu", "crm_system"], world.Catalog.All.Select(b => b.Manifest.Database).Order());
     }
 
     [Fact]

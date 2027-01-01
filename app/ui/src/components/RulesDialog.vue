@@ -32,10 +32,10 @@ async function save() {
 
 <template>
   <div class="stack">
-    <p class="muted"><code>*</code> steht für beliebigen Text, <code>modgud_*</code> also für alles, was so beginnt. Was neu dazukommt und passt, ist beim nächsten Lauf automatisch dabei. Treffen mehrere Regeln, gilt die oberste.</p>
+    <p class="muted"><code>*</code> steht für beliebigen Text, <code>crm_*</code> also für alles, was so beginnt. Was neu dazukommt und passt, ist beim nächsten Lauf automatisch dabei. Treffen mehrere Regeln, gilt die oberste.</p>
     <div v-for="(rule, i) in rules" :key="rule.key" class="panel rule stack" data-testid="rule">
       <div class="fields">
-        <CoarFormField label="Muster"><CoarTextInput v-model="rule.pattern" :placeholder="server.kind === 's3' ? '*' : 'modgud_*'" /></CoarFormField>
+        <CoarFormField label="Muster"><CoarTextInput v-model="rule.pattern" :placeholder="server.kind === 's3' ? '*' : 'crm_*'" /></CoarFormField>
         <CoarFormField label="Zeitplan"><CoarSelect v-model="rule.scheduleId" :options="schedules" /></CoarFormField>
       </div>
       <p class="small" data-testid="hits">

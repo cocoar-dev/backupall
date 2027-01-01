@@ -33,16 +33,16 @@ test('from the setup to a restored database', async ({ page }) => {
   await expect(row('shelf')).toContainText('nicht gesichert');
 
   await page.getByRole('button', { name: 'Regeln' }).click();
-  await dialog.getByLabel('Muster').fill('modgud_*');
-  await expect(dialog.getByTestId('hits')).toContainText('3 Treffer: modgud_kunde1, modgud_system, modgud_test');
+  await dialog.getByLabel('Muster').fill('crm_*');
+  await expect(dialog.getByTestId('hits')).toContainText('3 Treffer: crm_kunde1, crm_system, crm_test');
   await page.screenshot({ path: `${pictures}/regeln.png` });
   await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await expect(row('modgud_system')).toContainText('Nächtlich · modgud_*');
+  await expect(row('crm_system')).toContainText('Nächtlich · crm_*');
 
-  await expect(row('modgud_test').getByRole('checkbox', { name: 'modgud_test auswählen' })).toHaveCount(1);
-  await row('modgud_test').locator('.check .coar-checkbox-box').click();
+  await expect(row('crm_test').getByRole('checkbox', { name: 'crm_test auswählen' })).toHaveCount(1);
+  await row('crm_test').locator('.check .coar-checkbox-box').click();
   await page.getByRole('button', { name: 'Ausnehmen' }).click();
-  await expect(row('modgud_test')).toContainText('ausgenommen');
+  await expect(row('crm_test')).toContainText('ausgenommen');
 
   await page.getByRole('link', { name: 'Zeitpläne' }).click();
   await page.getByRole('button', { name: 'Bearbeiten' }).click();
@@ -56,11 +56,11 @@ test('from the setup to a restored database', async ({ page }) => {
   await page.getByRole('button', { name: 'Jetzt sichern' }).click();
 
   await page.getByRole('link', { name: 'Quellen' }).click();
-  for (const name of ['modgud_system', 'modgud_kunde1']) await expect(row(name).getByRole('button', { name: '1 Backup' })).toBeVisible();
-  await expect(row('modgud_test').getByRole('button', { name: /Backup/ })).toHaveCount(0);
+  for (const name of ['crm_system', 'crm_kunde1']) await expect(row(name).getByRole('button', { name: '1 Backup' })).toBeVisible();
+  await expect(row('crm_test').getByRole('button', { name: /Backup/ })).toHaveCount(0);
   await page.screenshot({ path: `${pictures}/datenbanken.png` });
 
-  await row('modgud_system').getByRole('button', { name: '1 Backup' }).click();
+  await row('crm_system').getByRole('button', { name: '1 Backup' }).click();
   await dialog.getByRole('button', { name: 'Jetzt proben' }).click();
   await expect(dialog.getByText('geprüft')).toBeVisible({ timeout: 60_000 });
   await page.screenshot({ path: `${pictures}/backups.png` });
@@ -72,7 +72,7 @@ test('from the setup to a restored database', async ({ page }) => {
 
   // Over an existing database, only after its name was typed.
   await page.getByRole('link', { name: 'Quellen' }).click();
-  await row('modgud_system').getByRole('button', { name: '1 Backup' }).click();
+  await row('crm_system').getByRole('button', { name: '1 Backup' }).click();
   await dialog.getByRole('button', { name: 'Wiederherstellen' }).click();
   await dialog.getByLabel(/^Zieldatenbank/).fill('kopie');
   const overwrite = dialog.getByRole('button', { name: 'Überschreiben' });
@@ -86,7 +86,7 @@ test('from the setup to a restored database', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Berichte' }).click();
   await expect(page.getByText('100 %')).toBeVisible();
-  await page.getByRole('region', { name: 'Größte Quellen' }).getByText('modgud_system').waitFor();
+  await page.getByRole('region', { name: 'Größte Quellen' }).getByText('crm_system').waitFor();
   await page.screenshot({ path: `${pictures}/berichte.png` });
   await page.getByRole('link', { name: 'Monatsbericht' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('alle Backups erfolgreich');
@@ -108,9 +108,9 @@ test('from the setup to a restored database', async ({ page }) => {
   await page.screenshot({ path: `${pictures}/uebersicht.png` });
   await page.getByRole('button', { name: 'Wiederherstellen' }).click();
   await dialog.getByRole('combobox').click();
-  await page.getByRole('option', { name: 'modgud_system (Prod)' }).click();
+  await page.getByRole('option', { name: 'crm_system (Prod)' }).click();
   await dialog.getByRole('button', { name: 'Weiter' }).click();
-  await expect(dialog.getByText('Backups von modgud_system')).toBeVisible();
+  await expect(dialog.getByText('Backups von crm_system')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Jetzt sichern' }).click();
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
@@ -147,7 +147,7 @@ test('from the setup to a restored database', async ({ page }) => {
     expect(await over()).toBe(0);
   }
   await page.goto('/quellen');
-  await expect(row('modgud_system')).toBeVisible();
+  await expect(row('crm_system')).toBeVisible();
   expect(await over()).toBe(0);
   await expect(row('kopie')).toBeVisible();
   await page.screenshot({ path: `${pictures}/schmal.png` });

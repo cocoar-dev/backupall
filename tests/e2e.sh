@@ -16,7 +16,7 @@ docker run -d --name "$name-pg" --network "$name" --network-alias quelle -e POST
 docker run -d --name "$name-app" --network "$name" -p 127.0.0.1::8080 -e PUID=1000 -e PGID=1000 -v /data -v /work --tmpfs /backups:uid=1000,gid=1000 "$image" >/dev/null
 docker run -d --name "$name-s3" --network "$name" --network-alias ablage -e AWS_ACCESS_KEY_ID=schluessel -e AWS_SECRET_ACCESS_KEY=geheim chrislusf/seaweedfs:4.22 mini -dir=/data >/dev/null
 until docker exec "$name-pg" psql -h 127.0.0.1 -U postgres -c 'select 1' >/dev/null 2>&1; do sleep 0.3; done
-for database in modgud_kunde1 modgud_system modgud_test shelf; do
+for database in crm_kunde1 crm_system crm_test shelf; do
   docker exec "$name-pg" psql -q -U postgres -c "create database $database"
   docker exec "$name-pg" psql -q -U postgres -d "$database" -c "create table t as select i, md5(i::text) from generate_series(1, 20000) i"
 done

@@ -6,10 +6,10 @@ public sealed class RulesTests
     private static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 
     [Theory]
-    [InlineData("modgud_*", "modgud_system", true)]
-    [InlineData("modgud_*", "modgud", false)]
-    [InlineData("modgud*", "modgud", true)]
-    [InlineData("modgud_*", "modgudXsystem", false)]
+    [InlineData("crm_*", "crm_system", true)]
+    [InlineData("crm_*", "crm", false)]
+    [InlineData("crm*", "crm", true)]
+    [InlineData("crm_*", "crmXsystem", false)]
     [InlineData("*_prod", "shop_prod", true)]
     [InlineData("*_prod", "shop_prod2", false)]
     [InlineData("a.c", "abc", false)]
@@ -20,12 +20,12 @@ public sealed class RulesTests
     [Fact]
     public void What_was_chosen_by_hand_goes_before_the_rules_and_the_first_rule_before_the_others()
     {
-        Rule[] rules = [new(2, 1, 1, "*", 20, false), new(1, 1, 0, "modgud_*", 10, false), new(3, 1, 2, "x*", 30, true)];
-        Assert.Equal(new Assignment("rule", 10, 1), Selection.Resolve("modgud_neu", rules, null));
+        Rule[] rules = [new(2, 1, 1, "*", 20, false), new(1, 1, 0, "crm_*", 10, false), new(3, 1, 2, "x*", 30, true)];
+        Assert.Equal(new Assignment("rule", 10, 1), Selection.Resolve("crm_neu", rules, null));
         Assert.Equal(new Assignment("rule", 20, 2), Selection.Resolve("shelf", rules, null));
-        Assert.Equal("excluded", Selection.Resolve("modgud_test", rules, new(1, "modgud_test", "exclude", null, false)).State);
-        Assert.Equal(new Assignment("manual", 30, null), Selection.Resolve("modgud_neu", rules, new(1, "modgud_neu", "include", 30, false)));
-        Assert.Equal("paused", Selection.Resolve("modgud_neu", rules, new(1, "modgud_neu", "auto", null, true)).State);
+        Assert.Equal("excluded", Selection.Resolve("crm_test", rules, new(1, "crm_test", "exclude", null, false)).State);
+        Assert.Equal(new Assignment("manual", 30, null), Selection.Resolve("crm_neu", rules, new(1, "crm_neu", "include", 30, false)));
+        Assert.Equal("paused", Selection.Resolve("crm_neu", rules, new(1, "crm_neu", "auto", null, true)).State);
         Assert.Equal("paused", Selection.Resolve("xy", rules[2..], null).State);
         Assert.Equal("none", Selection.Resolve("shelf", rules[1..2], null).State);
     }

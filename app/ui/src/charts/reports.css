@@ -1,6 +1,3 @@
-/* Colours of series, checked for colour blindness and contrast on both surfaces. A kind of server keeps its colour everywhere. */
-:root { --series-1: light-dark(#2f6fb5, #4d8fdc); --series-2: light-dark(#c9782b, #c67a35); --status-failed: #cf4238; }
-
 .panel-body { display: grid; gap: 14px; align-content: start; padding: 0 16px 16px; }
 .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 20px; align-items: start; }
 .figures { display: grid; overflow: hidden; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); margin: 0; }

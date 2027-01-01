@@ -44,8 +44,8 @@ async function signOut() {
   </div>
   <GateView v-else-if="session.state !== 'ready'" />
   <div v-else class="shell">
-    <CoarSidebar :collapsed="collapsed" aria-label="Navigation">
-      <template #header><strong class="brand">{{ collapsed ? 'b' : 'backupall' }}</strong></template>
+    <CoarSidebar variant="secondary" :collapsed="collapsed" aria-label="Navigation">
+      <template #header><strong class="brand" :class="{ collapsed }"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" /><path d="M6 7h12M6 12h8M6 17h4" stroke-width="2.4" /><path d="m14 17 2 2 4-4.5" stroke-width="2" /></svg><span :class="{ 'visually-hidden': collapsed }">backupall</span></strong></template>
       <CoarSidebarItem v-for="page in pages" :key="page.name" :label="page.label" :icon="page.icon" :to="{ name: page.name }" :active="route.name === page.name" />
       <template #footer><CoarSidebarItem label="Abmelden" icon="log-out" @click="signOut" /></template>
     </CoarSidebar>
@@ -61,5 +61,9 @@ async function signOut() {
 <style scoped>
 .shell { display: grid; grid-template-columns: auto minmax(0, 1fr); height: 100dvh; }
 main { overflow-y: auto; }
-.brand { padding: 6px 8px; font: 650 18px/1.4 var(--coar-font-family-title); letter-spacing: -0.02em; }
+.brand { display: flex; align-items: center; gap: 9px; padding: 6px 8px; font: 650 18px/1.4 var(--coar-font-family-title); letter-spacing: -0.02em; }
+.collapsed { padding: 6px 0; }
+.brand svg { flex: none; width: 24px; height: 24px; }
+.brand rect { fill: var(--series-1); }
+.brand path { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; }
 </style>

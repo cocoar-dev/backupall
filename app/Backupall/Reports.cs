@@ -5,9 +5,13 @@ using System.Text.Json;
 namespace Backupall;
 
 /// <param name="State">current, failed, overdue, waiting (for its first backup), or as in <see cref="Assignment"/> when no schedule secures it.</param>
+/// <param name="ScheduleId">What secures it at the moment. Null when nothing does.</param>
 /// <param name="Due">When the newest backup had to begin.</param>
 /// <param name="Proven">Whether the newest backup passed its trial. Null when it had none.</param>
-public sealed record Source(long ServerId, string Server, string Kind, string Database, string State, DateTimeOffset? Last, DateTimeOffset? Due, DateTimeOffset? Next, string? Message, bool? Proven);
+public sealed record Source(long ServerId, string Server, string Kind, string Database, string State, long? ScheduleId, DateTimeOffset? Last, DateTimeOffset? Due, DateTimeOffset? Next, string? Message, bool? Proven);
+
+/// <summary>How the backups of what a schedule secures on a server went, day by day.</summary>
+public sealed record Protection(long ServerId, long ScheduleId, IReadOnlyList<DayReport> Days);
 
 /// <summary>Runs of one kind that were queued together, such as those of a schedule on a server.</summary>
 /// <param name="Schedule">Null for what no schedule made, or one that is no longer known. Then the trigger says more.</param>
@@ -23,7 +27,7 @@ public sealed record Trouble(string Server, string Database, int Count, DateTime
 /// <summary>What the overview and the reports show, worked out from the runs, the backups and the snapshots.</summary>
 public sealed class Reports(Database db, Catalog catalog, Snapshots snapshots)
 {
-    private const int StripDays = 14;
+    private const int StripDays = 30;
     private static readonly TimeSpan Grace = TimeSpan.FromMinutes(15), Together = TimeSpan.FromMinutes(2);
 
     public static void Map(WebApplication app)
@@ -45,28 +49,28 @@ public sealed class Reports(Database db, Catalog catalog, Snapshots snapshots)
         var zone = db.Zone;
         var today = now.DayIn(zone);
         var schedules = db.Schedules().ToDictionary(s => s.Id);
-        var sources = Sources(now, zone, schedules, out var perSchedule);
-        var runs = Runs(today.AddDays(1 - StripDays));
+        var sources = Sources(now, zone, schedules);
+        var from = today.AddDays(1 - StripDays);
+        var runs = Runs(from);
         var probes = db.Setting("probes") is { } text ? JsonSerializer.Deserialize<ProbePlan>(text, Json.Web)!.Times?.Next(now, zone) : null;
         return new
         {
             now, sources,
             timeline = Timeline(runs, now, id => schedules.GetValueOrDefault(id)?.Name),
-            next = schedules.Values.Where(s => !s.Paused && perSchedule.ContainsKey(s.Id)).Select(s => new { name = (string?)s.Name, at = s.Times.Next(now, zone), sources = perSchedule[s.Id] })
-                .Append(new { name = (string?)null, at = probes, sources = 0 }).Where(n => n.at is not null).OrderBy(n => n.at),
-            days = PerDay(runs, db.Snapshots(today, today), today.AddDays(1 - StripDays), today, db.NotedDays(), zone),
+            protection = Protections(sources, runs, from, today, zone),
+            nextProbe = probes,
+            storage = PerDay([], db.Snapshots(today, today), today, today, db.NotedDays(), zone)[0].Storage,
             perWeek = PerWeek(today),
         };
     }
 
-    private List<Source> Sources(DateTimeOffset now, TimeZoneInfo zone, Dictionary<long, Schedule> schedules, out Dictionary<long, int> perSchedule)
+    private List<Source> Sources(DateTimeOffset now, TimeZoneInfo zone, Dictionary<long, Schedule> schedules)
     {
         var newest = catalog.All.GroupBy(b => (b.Manifest.ServerKey, b.Manifest.Database)).ToDictionary(g => g.Key, g => g.MaxBy(b => b.Manifest.CreatedAt)!);
         var lastRuns = db.LastBackupRuns().Where(r => r.ServerId is not null).ToDictionary(r => (r.ServerId!.Value, r.Database));
         var open = db.OpenRuns().Where(r => r is { Kind: "backup", ServerId: not null }).Select(r => (r.ServerId!.Value, r.Database)).ToHashSet();
         var due = schedules.Values.ToDictionary(s => s.Id, s => (Now: DueAt(s.Times, now, false, zone), Open: DueAt(s.Times, now, true, zone), Next: s.Times.Next(now, zone)));
         var sources = new List<Source>();
-        perSchedule = [];
         foreach (var server in db.Servers())
         {
             var rules = db.Rules(server.Id);
@@ -80,11 +84,21 @@ public sealed class Reports(Database db, Catalog catalog, Snapshots snapshots)
                 var times = assignment.Active ? due[assignment.ScheduleId!.Value] : default;
                 var dueAt = open.Contains((server.Id, database.Name)) ? times.Open : times.Now;
                 var state = StateOf(assignment, backup?.Manifest.CreatedAt, run?.Status == "failed", dueAt);
-                if (assignment.Active) perSchedule[assignment.ScheduleId!.Value] = perSchedule.GetValueOrDefault(assignment.ScheduleId!.Value) + 1;
-                sources.Add(new(server.Id, server.Name, server.Kind, database.Name, state, backup?.Manifest.CreatedAt, dueAt, times.Next, state == "failed" ? run!.Message : null, backup?.Probe?.Ok));
+                sources.Add(new(server.Id, server.Name, server.Kind, database.Name, state, assignment.Active ? assignment.ScheduleId : null, backup?.Manifest.CreatedAt, dueAt, times.Next, state == "failed" ? run!.Message : null, backup?.Probe?.Ok));
             }
         }
         return sources;
+    }
+
+    /// <summary>Backups made by hand count as well: what matters is whether there was one.</summary>
+    public static List<Protection> Protections(IEnumerable<Source> sources, IEnumerable<Run> runs, DateOnly from, DateOnly to, TimeZoneInfo zone)
+    {
+        // A backup from before the first run of the app knows only the name of its server.
+        var all = runs.ToList();
+        var byId = all.Where(r => r.ServerId is not null).ToLookup(r => (r.ServerId!.Value, r.Database));
+        var byName = all.Where(r => r.ServerId is null).ToLookup(r => (r.ServerName, r.Database));
+        return sources.Where(s => s.ScheduleId is not null).GroupBy(s => (s.ServerId, ScheduleId: s.ScheduleId!.Value))
+            .Select(g => new Protection(g.Key.ServerId, g.Key.ScheduleId, PerDay(g.SelectMany(s => byId[(s.ServerId, s.Database)].Concat(byName[(s.Server, s.Database)])), [], from, to, null, zone))).ToList();
     }
 
     /// <summary>Whether a database has the backup that its schedule asks for.</summary>

@@ -3,14 +3,14 @@ import { call, overview } from './api';
 export type Kind = 'postgres' | 's3';
 export type SourceState = 'current' | 'failed' | 'overdue' | 'waiting' | 'none' | 'excluded' | 'paused';
 export type Source = {
-  serverId: number; server: string; kind: Kind; database: string; state: SourceState; last: string | null; due: string | null; next: string | null; message: string | null; proven: boolean | null;
+  serverId: number; server: string; kind: Kind; database: string; state: SourceState; scheduleId: number | null; last: string | null; due: string | null; next: string | null; message: string | null; proven: boolean | null;
 };
 export type Batch = {
   server: string; kind: 'backup' | 'restore' | 'probe'; schedule: string | null; trigger: string; start: string; end: string | null; databases: string[]; failed: string[]; cancelled: number; bytes: number;
 };
 export type Day = { date: string; ok: number; failed: number; cancelled: number; seconds: number; bytes: number; storage: Partial<Record<Kind, number>> | null };
 export type Summary = {
-  now: string; sources: Source[]; timeline: Batch[]; next: { name: string | null; at: string; sources: number }[]; days: Day[]; perWeek: number | null;
+  now: string; sources: Source[]; timeline: Batch[]; protection: { serverId: number; scheduleId: number; days: Day[] }[]; nextProbe: string | null; storage: Day['storage']; perWeek: number | null;
 };
 export type StoredSource = { server: string; database: string; kind: Kind; count: number; bytes: number };
 export type Report = {

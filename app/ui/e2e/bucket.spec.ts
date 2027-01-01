@@ -59,7 +59,7 @@ test('from a bucket to files that are put back', async ({ page }) => {
   await expect(page.locator('main')).toContainText('bilder');
   await page.screenshot({ path: `${pictures}/s3-berichte.png`, fullPage: true });
   await page.getByRole('link', { name: 'Übersicht' }).click();
-  await expect(page.getByTestId('states')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Schutz der Quellen' })).toBeVisible();
   await page.screenshot({ path: `${pictures}/s3-uebersicht.png`, fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 800 });

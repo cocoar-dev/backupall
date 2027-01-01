@@ -71,6 +71,21 @@ public sealed class ReportTests
     }
 
     [Fact]
+    public void The_days_of_a_schedule_are_those_of_what_it_secures()
+    {
+        static Source Secured(string database, long? schedule) => new(1, "Quelle", "postgres", database, schedule is null ? "none" : "current", schedule, null, null, null, null, null);
+        Run[] runs =
+        [
+            Backup("2026-05-02T01:30Z", database: "a") with { ServerId = null }, Backup("2026-05-02T01:30Z", "failed", "b"), Backup("2026-05-03T01:30Z", database: "a"), Backup("2026-05-03T01:30Z", "failed", "c"),
+            Backup("2026-05-03T01:30Z", "failed", "lose"), Backup("2026-05-03T01:30Z", "failed", "a") with { ServerId = 2 },
+        ];
+        var groups = Reports.Protections([Secured("a", 1), Secured("b", 1), Secured("c", 2), Secured("lose", null)], runs, Day("2026-05-01"), Day("2026-05-03"), Vienna);
+        Assert.Equal([1, 2], groups.Select(g => g.ScheduleId));
+        Assert.Equal([(0, 0), (1, 1), (1, 0)], groups[0].Days.Select(d => (d.Ok, d.Failed)));
+        Assert.Equal([(0, 0), (0, 0), (0, 1)], groups[1].Days.Select(d => (d.Ok, d.Failed)));
+    }
+
+    [Fact]
     public void The_timeline_joins_what_was_queued_together()
     {
         Run[] runs =

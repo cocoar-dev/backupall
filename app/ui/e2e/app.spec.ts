@@ -28,7 +28,7 @@ test('from the setup to a restored database', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Verbindung testen' }).click();
   await expect(dialog.getByText(/PostgreSQL 18\.\S+, 5 Datenbanken/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByRole('region', { name: 'Zu tun' })).toContainText('4 Datenbanken auf Prod ohne Zeitplan');
+  await expect(page.getByRole('region', { name: 'Nicht gesichert' })).toContainText('4 Datenbanken');
   await page.getByRole('link', { name: 'Quellen' }).click();
   await expect(row('shelf')).toContainText('nicht gesichert');
 
@@ -95,14 +95,25 @@ test('from the setup to a restored database', async ({ page }) => {
   expect((await file).suggestedFilename()).toMatch(/^backupall-.*\.csv$/);
 
   await page.getByRole('link', { name: 'Übersicht' }).click();
-  await expect(page.getByTestId('states')).toHaveText(/Aktuell\s*2\s*Fehlgeschlagen\s*0\s*Überfällig\s*0\s*Nicht gesichert\s*2/);
-  await expect(page.getByRole('region', { name: 'Zu tun' })).toContainText('kopie und shelf');
-  await expect(page.getByRole('region', { name: 'Nächste Läufe' })).toContainText('Nächtlich');
+  await expect(page.getByText('2 von 2 gesicherten Quellen sind aktuell.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Nicht gesichert' })).toContainText('kopie und shelf');
+  const shield = page.getByRole('region', { name: 'Schutz der Quellen' });
+  await expect(shield).toContainText('Nächtlich, 2 Datenbanken');
+  await expect(shield.locator('.strand .ok')).toHaveCount(1);
   const night = page.getByRole('region', { name: 'Letzte 24 Stunden' });
   await night.locator('[aria-roledescription]').focus();
   await page.keyboard.press('End');
   await expect(night.locator('.tip')).toContainText('fertig');
+  await page.mouse.click(5, 5);
   await page.screenshot({ path: `${pictures}/uebersicht.png` });
+  await page.getByRole('button', { name: 'Wiederherstellen' }).click();
+  await dialog.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'modgud_system (Prod)' }).click();
+  await dialog.getByRole('button', { name: 'Weiter' }).click();
+  await expect(dialog.getByText('Backups von modgud_system')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Jetzt sichern' }).click();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
 
   await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByText('Regelmäßiger Probe-Restore').click();
@@ -130,7 +141,7 @@ test('from the setup to a restored database', async ({ page }) => {
 
   await page.setViewportSize({ width: 390, height: 800 });
   const over = () => page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth);
-  for (const [path, seen] of [['/', 'Letzte 14 Tage'], ['/berichte', 'Größte Quellen']] as const) {
+  for (const [path, seen] of [['/', 'Schutz der Quellen'], ['/berichte', 'Größte Quellen']] as const) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: seen })).toBeVisible();
     expect(await over()).toBe(0);

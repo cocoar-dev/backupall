@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { CoarIcon, CoarTable } from '@cocoar/vue-ui';
+import { CoarIcon } from '@cocoar/vue-ui';
 import { computed } from 'vue';
-import { count, duration, size, when } from '../format';
+import { duration, size, when } from '../format';
 import { type Batch, clock, failures, total } from '../reports';
 import ChartTip from './ChartTip.vue';
 import { useMarks } from './marks';
@@ -55,15 +55,6 @@ const rows = (b: Batch) => [
       </div>
       <div class="lane axis" aria-hidden="true"><div class="name" /><div class="track"><span v-for="t in ticks.filter((x) => x.at < 0.93)" :key="t.label" :style="{ left: `${t.at * 100}%` }">{{ t.label }}</span><span class="end">jetzt</span></div></div>
     </div>
-    <details>
-      <summary>Als Tabelle</summary>
-      <div class="scroll">
-        <CoarTable compact variant="plain" aria-label="Läufe der letzten 24 Stunden">
-          <thead><tr><th>Beginn</th><th>Server</th><th>Was</th><th class="number">Quellen</th><th>Ergebnis</th></tr></thead>
-          <tbody><tr v-for="(b, i) in [...sorted].reverse()" :key="i"><td class="nowrap">{{ span(b) }}</td><td>{{ b.server }}</td><td>{{ what(b) }}</td><td class="number">{{ count(sources(b).length, 'Quelle', 'Quellen') }}</td><td>{{ result(b) }}<span v-if="b.failed.length" class="muted">: {{ some(b.failed) }}</span></td></tr></tbody>
-        </CoarTable>
-      </div>
-    </details>
   </figure>
 </template>
 

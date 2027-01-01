@@ -173,6 +173,17 @@ public sealed class BucketTests(Weed weed) : IClassFixture<Weed>
     }
 
     [Fact]
+    public async Task A_bucket_has_a_size_before_its_first_backup()
+    {
+        await using var world = new World();
+        var server = AddStorage(world);
+        var (bucket, empty) = (await weed.Bucket(("a.txt", "eins"), ("ordner/b.txt", "zwei!")), await weed.Bucket());
+        long Size(string name) => world.Db.Databases(server.Id).Single(d => d.Name == name).Size;
+        Assert.Null(await world.Get<Inventory>().Refresh(server, World.Ct));
+        Assert.Equal((9L, 0L), (Size(bucket), Size(empty)));
+    }
+
+    [Fact]
     public async Task Retention_runs_through_the_queue_and_stops_when_the_bucket_is_suddenly_empty()
     {
         await using var world = new World();

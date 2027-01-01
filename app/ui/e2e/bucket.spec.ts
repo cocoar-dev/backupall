@@ -29,6 +29,7 @@ test('from a bucket to files that are put back', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Speichern' }).click();
 
   await expect(row).toContainText('nicht gesichert');
+  await expect(row).toContainText('111 B');
   await row.locator('.check .coar-checkbox-box').click();
   await page.getByRole('button', { name: 'Jetzt sichern' }).click();
   await expect(row).toContainText('4 Dateien');
@@ -63,6 +64,9 @@ test('from a bucket to files that are put back', async ({ page }) => {
 
   await page.setViewportSize({ width: 390, height: 800 });
   await page.getByRole('link', { name: 'Quellen' }).click();
+  await expect(row).toBeVisible();
+  // Only the content scrolls, not the page around it as well.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
   await row.getByRole('button', { name: '1 Stand' }).click();
   await dialog.getByRole('button', { name: 'Dateien' }).click();
   await expect(line('logo.svg')).toBeVisible();

@@ -56,13 +56,13 @@ Am besten mit einem Superuser. Ein Benutzer, der nur `pg_read_all_data` hat, rei
 
 ## Zugang zu einem S3-Speicher
 
-Die App spricht mit jedem Server, der S3 kann, etwa SeaweedFS, Garage oder Hetzner Object Storage. Zum Sichern genügt ein Schlüssel, der Buckets auflisten und lesen darf. Zum Zurücklegen von Dateien muss er auch schreiben dürfen. Bei SeaweedFS steht das in der Datei, auf die `-s3.config` zeigt:
+Die App spricht mit jedem Server, der S3 kann, etwa SeaweedFS, Garage oder Hetzner Object Storage. Zum Sichern genügt ein Schlüssel, der Buckets auflisten und lesen darf. Zum Zurücklegen von Dateien muss er auch schreiben dürfen. Bei SeaweedFS legst du dafür in der Admin-Oberfläche (Port 23646) einen Benutzer mit `List` und `Read` an. Nur wenn SeaweedFS mit `-s3.config` startet, steht er stattdessen in dieser Datei:
 
 ```json
 { "name": "backupall", "credentials": [{ "accessKey": "<schlüssel>", "secretKey": "<geheim>" }], "actions": ["List", "Read"] }
 ```
 
-„Verbindung testen“ sieht in jeden Bucket hinein und nennt die, bei denen Rechte fehlen.
+„Verbindung testen“ sieht in jeden Bucket hinein und nennt die, bei denen Rechte fehlen. S3 kennt keine Größe eines Buckets: Vor dem ersten Backup zählt die App dafür alle Dateien. Dauert das länger als zehn Sekunden, steht dort bis zum ersten Backup ein Strich.
 
 - Der erste Lauf kopiert alles, jeder weitere nur neue und geänderte Dateien. Trotzdem ist jeder Stand vollständig.
 - Was im Bucket gelöscht wird, bleibt in den früheren Ständen, bis deren Aufbewahrung endet.

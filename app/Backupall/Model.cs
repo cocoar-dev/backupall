@@ -16,7 +16,11 @@ public sealed record Server(long Id, string Key, string Name, string Host, int P
     public const string Postgres = "postgres", S3 = "s3";
 }
 
-public sealed record KnownDatabase(long ServerId, string Name, long Size, DateTimeOffset? GoneAt);
+public sealed record KnownDatabase(long ServerId, string Name, long Size, DateTimeOffset? GoneAt)
+{
+    /// <summary>The size of a bucket that could not be listed, or not in a short time.</summary>
+    public const long SizeUnknown = -1;
+}
 
 public sealed record Rule(long Id, long ServerId, int Position, string Pattern, long ScheduleId, bool Paused);
 

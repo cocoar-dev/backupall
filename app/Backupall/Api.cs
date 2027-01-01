@@ -228,7 +228,7 @@ public static partial class Api
                         var run = lastRuns.GetValueOrDefault((s.Id, d.Name));
                         return new
                         {
-                            d.Name, d.Size, d.GoneAt, assignment.State, assignment.ScheduleId, assignment.RuleId, mode = choice?.Mode ?? "auto", paused = choice?.Paused ?? false,
+                            d.Name, size = d.Size == KnownDatabase.SizeUnknown ? (long?)null : d.Size, d.GoneAt, assignment.State, assignment.ScheduleId, assignment.RuleId, mode = choice?.Mode ?? "auto", paused = choice?.Paused ?? false,
                             nextRun = assignment.Active && d.GoneAt is null ? next.GetValueOrDefault(assignment.ScheduleId!.Value) : null,
                             last = have ? Describe(n.Last) : null, backups = have ? n.Count : 0, backupSize = have ? n.Size : 0,
                             error = run?.Status == "failed" ? run.Message : null,

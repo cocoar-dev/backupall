@@ -92,7 +92,7 @@ async function backup() {
           <tr v-for="d in databases" :key="d.name" :data-testid="`db-${d.name}`">
             <td class="check"><CoarCheckbox size="s" :model-value="picked.has(d.name)" :label="`${d.name} auswählen`" @update:model-value="(on: boolean) => pick(d.name, on)" /></td>
             <td class="name">{{ d.name }} <CoarTag v-if="d.goneAt" size="s" variant="warning">nicht mehr am Server</CoarTag></td>
-            <td class="number nowrap">{{ s3 && !d.last ? '–' : size(d.size) }}</td>
+            <td class="number nowrap">{{ d.size === null ? '–' : size(d.size) }}</td>
             <td>
               <span v-if="d.state === 'rule'">{{ schedule(d.scheduleId)?.name }} <span class="muted">· {{ pattern(d) }}</span></span>
               <span v-else-if="d.state === 'manual'">{{ schedule(d.scheduleId)?.name }} <span class="muted">· von Hand</span></span>

@@ -18,11 +18,26 @@ public sealed class BucketJob(PgTools tools, Secrets secrets, IBackupStore store
 
     public AmazonS3Client Connect(Server server) => S3.Connect(server.Host, server.Region, server.Username, secrets.Unprotect(server.Password));
 
-    /// <summary>The size is the one of the last backup: asking the server would mean to list every file.</summary>
+    private static readonly TimeSpan MeasureFor = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// The size is the one of the last backup. S3 itself knows none: for a bucket without a backup every file is listed,
+    /// as far as that goes in a short time, because the scheduler waits for it.
+    /// </summary>
     public async Task<IReadOnlyList<(string Name, long Size)>> Buckets(Server server, CancellationToken ct)
     {
         using var s3 = Connect(server);
-        return (await S3.Buckets(s3, ct)).Select(b => (b, Newest(server.Key, b)?.Bucket!.Size ?? 0)).ToList();
+        var names = await S3.Buckets(s3, ct);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(MeasureFor);
+        return await Task.WhenAll(names.Select(async b => (b, Newest(server.Key, b)?.Bucket!.Size ?? await Measure(b))));
+
+        async Task<long> Measure(string bucket)
+        {
+            try { return (await S3.Objects(s3, bucket, "", deadline.Token)).Sum(o => o.Size ?? 0); }
+            catch (UserError) { return KnownDatabase.SizeUnknown; }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return KnownDatabase.SizeUnknown; }
+        }
     }
 
     public async Task<Manifest> Run(Server server, string bucket, string trigger, Progress progress, CancellationToken ct)

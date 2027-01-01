@@ -15,7 +15,7 @@ export type Backup = {
 };
 export type DatabaseState = 'rule' | 'manual' | 'excluded' | 'paused' | 'none';
 export type DatabaseRow = {
-  name: string; size: number; goneAt: string | null; state: DatabaseState; scheduleId: number | null; ruleId: number | null; mode: 'auto' | 'include' | 'exclude'; paused: boolean;
+  name: string; size: number | null; goneAt: string | null; state: DatabaseState; scheduleId: number | null; ruleId: number | null; mode: 'auto' | 'include' | 'exclude'; paused: boolean;
   nextRun: string | null; last: Backup | null; backups: number; backupSize: number; error: string | null;
 };
 export type Server = {

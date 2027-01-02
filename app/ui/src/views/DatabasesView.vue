@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 import { type DatabaseRow, overview, type Server } from '../api';
 import ServerDialog from '../components/ServerDialog.vue';
 import ServerPanel from '../components/ServerPanel.vue';
-import { useBackups } from '../components/backups';
+import { useBackups, useRemoval } from '../components/backups';
 import { count, size, when } from '../format';
 
 const dialog = useDialog();
@@ -26,6 +26,7 @@ const shown = (server: Server) => server.databases.filter((d) => d.name.toLowerC
 
 const addServer = () => dialog.open(ServerDialog, { title: 'Quelle hinzufügen' });
 const { restore, openBackups } = useBackups();
+const remove = useRemoval();
 </script>
 
 <template>
@@ -53,6 +54,7 @@ const { restore, openBackups } = useBackups();
           <strong>{{ orphan.database }}</strong><CoarTag size="s">{{ orphan.serverName }}</CoarTag>
           <span class="muted grow">{{ count(orphan.backups, 'Backup', 'Backups') }}, {{ size(orphan.backupSize) }}, zuletzt {{ when(orphan.last.createdAt) }}</span>
           <CoarButton variant="secondary" size="s" @click="openBackups(orphan.serverKey, orphan.database)">Backups</CoarButton>
+          <CoarButton variant="ghost" size="s" icon-start="trash-2" :aria-label="`${orphan.database} entfernen`" @click="remove(orphan.serverKey, [{ ...orphan, name: orphan.database }])" />
         </li>
       </ul>
     </section>

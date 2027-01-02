@@ -77,7 +77,7 @@ public sealed class Scheduler(Database db, Catalog catalog, Runner runner, Inven
 }
 
 /// <summary>Knows which databases or buckets a server has.</summary>
-public sealed class Inventory(Database db, BackupJob backups, BucketJob buckets)
+public sealed class Inventory(Database db, Catalog catalog, BackupJob backups, BucketJob buckets)
 {
     public async Task<string?> Refresh(Server server, CancellationToken ct)
     {
@@ -86,5 +86,20 @@ public sealed class Inventory(Database db, BackupJob backups, BucketJob buckets)
         catch (UserError e) { error = e.Message; }
         db.SetServerState(server.Id, error);
         return error;
+    }
+
+    /// <summary>Removes databases or buckets that are gone from their server, or whose server is no longer set up, with all their backups.</summary>
+    public async Task Remove(string serverKey, IReadOnlyCollection<string> names)
+    {
+        var server = db.Servers().FirstOrDefault(s => s.Key == serverKey);
+        if (server is not null && db.Databases(server.Id).FirstOrDefault(d => d.GoneAt is null && names.Contains(d.Name)) is { } present)
+            throw new UserError($"„{present.Name}“ gibt es auf {server.Name} noch. Entfernen lässt sich nur, was dort gelöscht ist.");
+        var ids = names.SelectMany(n => catalog.Of(serverKey, n)).Select(b => b.Manifest.Id).ToArray();
+        if (db.OpenRuns().Any(r => ids.Contains(r.BackupId) || (r.ServerId == server?.Id && names.Contains(r.Database))))
+            throw new UserError("Damit läuft gerade etwas. Bitte warten oder abbrechen.");
+        // Without its folder a backup would only seem to be deleted.
+        await catalog.CheckStore();
+        await catalog.Delete(ids);
+        if (server is not null) foreach (var name in names) db.ForgetDatabase(server.Id, name);
     }
 }

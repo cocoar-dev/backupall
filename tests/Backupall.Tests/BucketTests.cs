@@ -285,6 +285,36 @@ public sealed class BucketTests(Weed weed) : IClassFixture<Weed>
         Assert.Equal("eins", (await Contents(world, state))["a.txt"]);
     }
 
+    [Fact]
+    public async Task What_is_gone_from_the_server_can_be_removed_with_its_backups()
+    {
+        await using var world = new World();
+        var server = AddStorage(world);
+        string bucket = await weed.Bucket(("a.txt", "eins")), other = await weed.Bucket(("b.txt", "zwei"));
+        foreach (var name in new[] { bucket, bucket, other }) await Backup(world, server, name);
+        var inventory = world.Get<Inventory>();
+        world.Db.SetDatabases(server.Id, [(bucket, 1), (other, 1)]);
+        world.Db.SetChoices([new(server.Id, bucket, "exclude", null, false)]);
+        Assert.Contains("gibt es auf ablage noch", (await Assert.ThrowsAsync<UserError>(() => inventory.Remove("ablage", [bucket]))).Message);
+
+        world.Db.SetDatabases(server.Id, [(other, 1)]);
+        var probe = world.Db.AddRun("probe", server, bucket, "manual", world.Catalog.Of("ablage", bucket).First().Manifest.Id, null);
+        Assert.Contains("läuft gerade etwas", (await Assert.ThrowsAsync<UserError>(() => inventory.Remove("ablage", [bucket]))).Message);
+        world.Db.EndRun(probe, "cancelled", null, 0, null);
+        Assert.Equal(2, world.Catalog.Of("ablage", bucket).Count());
+
+        await inventory.Remove("ablage", [bucket]);
+        Assert.DoesNotContain(world.Files(), f => f.Contains(bucket));
+        Assert.Equal([other], world.Db.Databases(server.Id).Select(d => d.Name));
+        Assert.Empty(world.Db.Choices(server.Id));
+        Assert.Single(world.Catalog.Of("ablage", other));
+
+        // Backups whose server is no longer set up.
+        world.Db.DeleteServer(server.Id);
+        await inventory.Remove("ablage", [other]);
+        Assert.Equal(["backupall-store.json"], world.Files());
+    }
+
     /// <summary>The commands of docs/notfall.md.</summary>
     [Fact]
     public async Task A_bucket_can_be_restored_without_the_app()

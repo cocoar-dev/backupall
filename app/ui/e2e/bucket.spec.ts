@@ -30,7 +30,11 @@ test('from a bucket to files that are put back', async ({ page }) => {
 
   await expect(row).toContainText('nicht gesichert');
   await expect(row).toContainText('111 B');
+  const before = await row.boundingBox();
   await row.locator('.check .coar-checkbox-box').click();
+  await expect(page.getByRole('toolbar')).toContainText('1 ausgewählt');
+  expect(await row.boundingBox()).toEqual(before);
+  await page.screenshot({ path: `${pictures}/s3-auswahl.png` });
   await page.getByRole('button', { name: 'Jetzt sichern' }).click();
   await expect(row).toContainText('4 Dateien');
   await page.screenshot({ path: `${pictures}/s3-buckets.png` });
@@ -71,5 +75,18 @@ test('from a bucket to files that are put back', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Dateien' }).click();
   await expect(line('logo.svg')).toBeVisible();
   await page.screenshot({ path: `${pictures}/s3-schmal.png` });
+
+  // What has no server any more goes with all its backups.
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Quellen' }).click();
+  await page.getByRole('button', { name: 'Ablage bearbeiten' }).click();
+  await dialog.getByRole('button', { name: 'Entfernen' }).click();
+  await dialog.filter({ hasText: 'Server entfernen?' }).getByRole('button', { name: 'Entfernen' }).click();
+  await page.getByRole('button', { name: 'bilder entfernen' }).click();
+  await expect(dialog.getByText('1 Backup wird vom NAS gelöscht')).toBeVisible();
+  await page.screenshot({ path: `${pictures}/s3-entfernen.png` });
+  await dialog.getByRole('button', { name: 'Entfernen' }).click();
+  await expect(page.getByText('Nur noch als Backup')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

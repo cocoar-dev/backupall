@@ -108,6 +108,7 @@ Die Adresse bekommt ein `POST` mit JSON: `app`, `kind` (`problem`, `recovered`, 
 ## Gut zu wissen
 
 - Die Aufbewahrung räumt nur Backups auf, die der Zeitplan selbst gemacht hat. Backups von Hand und vor einem Restore bleiben, bis sie jemand löscht.
+- Was am Server gelöscht wurde, bleibt unter „Quellen“ mit dem Hinweis „nicht mehr am Server“, samt seinen Backups. Der Papierkorb in der Zeile entfernt beides.
 - Beim Überschreiben einer Datenbank geht verloren, was zwischen ihrer Sicherung und dem Umschalten geschrieben wurde. Die Anwendung am besten vorher anhalten. Auf dem Server braucht es kurz Platz für beide Stände.
 - Der Verlauf und die Zahlen der Berichte bleiben ein Jahr. Was davor war, steht nur noch in den Backups selbst.
 - Während eines Backups warten Änderungen am Schema der Datenbank, normales Lesen und Schreiben nicht.

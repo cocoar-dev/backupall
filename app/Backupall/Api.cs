@@ -65,6 +65,12 @@ public static partial class Api
                 ?? throw new UserError("Bitte zuerst einen Server anlegen.");
             if (!runner.Probe(server, backup, "manual")) throw new UserError("Für diese Datenbank läuft schon eine Probe.");
         });
+        api.MapGet("/backups/dump", (string id, Catalog catalog, RestoreJob job, CancellationToken ct) =>
+        {
+            var manifest = catalog.Get(id).Manifest;
+            manifest.Postgres();
+            return Results.Stream(output => job.CopyDump(id, output, ct), "application/octet-stream", $"{manifest.Database}-{manifest.CreatedAt:yyyy-MM-dd-HHmm}.dump");
+        });
         api.MapPost("/backups/reload", async (Catalog catalog) => { await catalog.CheckStore(); await catalog.Load(removeRest: false); });
 
         api.MapPost("/restore/check", (RestoreRequest input, RestoreJob job, Database db, CancellationToken ct) =>
@@ -79,10 +85,10 @@ public static partial class Api
                 if (item.Overwrite && item.ConfirmName != item.TargetName) throw new UserError("Zum Überschreiben muss der Name der Datenbank eingetippt werden.");
             }
             if (input.Items.GroupBy(i => (i.TargetServerId, i.TargetName)).Any(g => g.Count() > 1)) throw new UserError("Zwei Backups haben dasselbe Ziel.");
-            foreach (var item in input.Items)
-                if (!runner.Restore(db.Server(item.TargetServerId), item)) throw new UserError($"Für „{item.TargetName}“ läuft schon ein Restore.");
+            return new { runs = input.Items.Select(i => runner.Restore(db.Server(i.TargetServerId), i) ?? throw new UserError($"Für „{i.TargetName}“ läuft schon ein Restore.")).ToList() };
         });
 
+        api.MapGet("/runs/{id:long}", (long id, Database db, Runner runner) => Describe(db.Run(id) ?? throw new UserError("Diesen Lauf gibt es nicht mehr."), runner));
         api.MapGet("/runs", (Database db, Runner runner) => db.RecentRuns(300).Select(r => Describe(r, runner)));
         api.MapPost("/runs/{id:long}/cancel", (long id, Runner runner) => runner.Cancel(id));
 
@@ -257,8 +263,11 @@ public static partial class Api
     private static object Describe(Run r, Runner runner)
     {
         var progress = runner.ProgressOf(r.Id);
-        return new { r.Id, r.Kind, r.ServerId, r.ServerName, r.Database, r.Status, r.Trigger, r.CreatedAt, r.StartedAt, r.FinishedAt, bytes = progress?.Bytes ?? r.Bytes, step = progress?.Step, done = progress?.Done, total = progress?.Total, r.Message, r.BackupId };
+        return new { r.Id, r.Kind, r.ServerId, r.ServerName, r.Database, r.Status, r.Trigger, r.CreatedAt, r.StartedAt, r.FinishedAt, bytes = progress?.Bytes ?? r.Bytes, step = progress?.Step, done = progress?.Done, total = progress?.Total, r.Message, r.BackupId, overwrites = r.Kind == "restore" && r.Detail is { } detail && JsonSerializer.Deserialize<Replacing>(detail, Json.Web)!.Overwrite };
     }
+
+    /// <summary>What the requests of all restores have in common.</summary>
+    private sealed record Replacing(bool Overwrite);
 
     private static void Check(ServerInput input)
     {

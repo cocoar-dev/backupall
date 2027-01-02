@@ -24,12 +24,12 @@ export type Server = {
 export type Orphan = { serverKey: string; serverName: string; database: string; last: Backup; backups: number; backupSize: number };
 export type Run = {
   id: number; kind: 'backup' | 'restore' | 'probe'; serverId: number | null; serverName: string; database: string; status: 'queued' | 'running' | 'ok' | 'failed' | 'cancelled'; trigger: string;
-  createdAt: string; startedAt: string | null; finishedAt: string | null; bytes: number; step: string | null; done: number | null; total: number | null; message: string | null; backupId: string | null;
+  createdAt: string; startedAt: string | null; finishedAt: string | null; bytes: number; step: string | null; done: number | null; total: number | null; message: string | null; backupId: string | null; overwrites: boolean;
 };
 export type Overview = {
   servers: Server[]; orphans: Orphan[]; schedules: Schedule[]; running: Run[]; settings: { timeZone: string; probes: Times | null }; store: { error: string | null; free: number | null; total: number | null };
 };
-export type RestoreCheck = { targetExists: boolean; problems: string[]; missingRoles: string[]; notes: string[] };
+export type RestoreCheck = { targetExists: boolean; fits: string[]; problems: string[]; missingRoles: string[]; notes: string[]; connections: number };
 
 export const session = reactive({ state: 'loading' as 'loading' | 'setup' | 'signedOut' | 'ready' | 'unreachable' });
 export const overview = ref<Overview | null>(null);
@@ -65,6 +65,13 @@ export async function loadSession() {
 
 export async function refresh() {
   overview.value = await call<Overview>('GET', '/overview');
+}
+
+export function download(url: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '';
+  link.click();
 }
 
 /** Runs an action, says what came of it, and brings the overview up to date. */

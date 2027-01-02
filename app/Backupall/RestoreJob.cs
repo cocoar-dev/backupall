@@ -4,7 +4,9 @@ using Npgsql;
 
 namespace Backupall;
 
-public sealed record RestoreCheck(bool TargetExists, IReadOnlyList<string> Problems, IReadOnlyList<string> MissingRoles, IReadOnlyList<string> Notes);
+/// <param name="Fits">What was looked at and is right.</param>
+/// <param name="Connections">How many clients are connected to the target at the moment.</param>
+public sealed record RestoreCheck(bool TargetExists, IReadOnlyList<string> Fits, IReadOnlyList<string> Problems, IReadOnlyList<string> MissingRoles, IReadOnlyList<string> Notes, int Connections);
 
 public sealed class RestoreJob(Options options, PgTools tools, IBackupStore store, Catalog catalog, BackupJob backups)
 {
@@ -18,12 +20,17 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
         var roles = await PgServer.Roles(connection, ct);
         var available = await PgServer.AvailableExtensions(connection, ct);
 
-        var problems = new List<string>();
+        List<string> fits = [], problems = [], notes = [];
         if (major < facts.ServerMajor) problems.Add($"Das Ziel hat PostgreSQL {major}, das Backup kommt von {facts.ServerMajor}. Ein Restore in eine ältere Version geht nicht.");
+        else fits.Add(major == facts.ServerMajor ? $"PostgreSQL {major} auf beiden Seiten" : $"PostgreSQL {major} nimmt ein Backup von {facts.ServerMajor}");
         if (facts.Extensions.Where(e => !available.Contains(e)).ToList() is { Count: > 0 } missing) problems.Add($"Auf dem Ziel fehlen Erweiterungen: {string.Join(", ", missing)}.");
-        var notes = new List<string>();
+        else if (facts.Extensions.Count > 0) fits.Add($"Erweiterungen vorhanden: {string.Join(", ", facts.Extensions)}");
+        var missingRoles = facts.Roles.Where(r => !roles.Contains(r)).ToList();
+        if (missingRoles.Count == 0) fits.Add(facts.Roles.Count == 1 ? "Die Rolle ist vorhanden" : $"Alle {facts.Roles.Count} Rollen sind vorhanden");
         if (!superuser) notes.Add("Der Benutzer des Ziels ist kein Superuser. Der Restore kann an fehlenden Rechten scheitern.");
-        return new(await PgServer.Exists(connection, name, ct), problems, facts.Roles.Where(r => !roles.Contains(r)).ToList(), notes);
+        var exists = await PgServer.Exists(connection, name, ct);
+        if (!exists) fits.Add($"Der Name {name} ist frei");
+        return new(exists, fits, problems, missingRoles, notes, exists ? await PgServer.Connections(connection, name, ct) : 0);
     }
 
     /// <summary>
@@ -81,6 +88,14 @@ public sealed class RestoreJob(Options options, PgTools tools, IBackupStore stor
         try { await PgServer.Execute(connection, $"drop database if exists {PgServer.Name(old)} with (force)", CancellationToken.None, unlimited: true); }
         catch (UserError e) { return $"„{request.TargetName}“ ist ersetzt. Der alte Stand liegt noch als {old} auf dem Server und ließ sich nicht löschen: {e.Message}"; }
         return $"„{request.TargetName}“ auf {target.Name} ist ersetzt. Der Stand davor ist gesichert: {safety}";
+    }
+
+    /// <summary>The dump as pg_restore takes it. What is damaged breaks off: age checks each part before it gives it out.</summary>
+    public async Task CopyDump(string backupId, Stream output, CancellationToken ct)
+    {
+        await catalog.CheckStore();
+        await using var dump = store.OpenRead($"{backupId}/{Catalog.DumpFile}");
+        await Pipeline.Run([tools.Decrypt()], dump, output, ct);
     }
 
     /// <summary>Restores a backup into a server of its own that disappears afterwards.</summary>

@@ -11,6 +11,7 @@ const pages = [
   { name: 'databases', label: 'Quellen', icon: 'database' },
   { name: 'schedules', label: 'Zeitpläne', icon: 'calendar-clock' },
   { name: 'runs', label: 'Verlauf', icon: 'history' },
+  { name: 'restore', label: 'Wiederherstellen', icon: 'archive-restore' },
   { name: 'reports', label: 'Berichte', icon: 'chart-column' },
   { name: 'notifications', label: 'Meldungen', icon: 'bell' },
   { name: 'settings', label: 'Einstellungen', icon: 'settings' },

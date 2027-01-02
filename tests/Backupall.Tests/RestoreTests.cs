@@ -87,6 +87,9 @@ public sealed class RestoreTests
         Assert.Equal("neu", await World.Read(postgres, "shop", "select wert from stand"));
 
         await using var somebody = await PgServer.Open(postgres.Endpoint, "shop", World.Ct);
+        var check = await world.Get<RestoreJob>().Check(backup.Id, server, "shop", World.Ct);
+        Assert.Equal((true, 1), (check.TargetExists, check.Connections));
+        Assert.Contains("PostgreSQL 19 auf beiden Seiten", check.Fits);
         await world.Get<RestoreJob>().Run(2, request with { Overwrite = true }, server, new(), World.Ct);
         Assert.Equal("alt", await World.Read(postgres, "shop", "select wert from stand"));
         Assert.Equal("postgres,shop", await World.Read(postgres, "postgres", "select string_agg(datname, ',' order by datname) from pg_database where not datistemplate"));
@@ -94,6 +97,27 @@ public sealed class RestoreTests
         var before = Assert.Single(world.Catalog.All, b => b.Manifest.Trigger == "before-restore");
         await world.Get<RestoreJob>().Run(3, new(before.Manifest.Id, server.Id, "davor", false, false), server, new(), World.Ct);
         Assert.Equal("neu", await World.Read(postgres, "davor", "select wert from stand"));
+    }
+
+    [Fact]
+    public async Task A_dump_that_was_downloaded_can_be_restored_with_pg_restore_and_a_damaged_one_breaks_off()
+    {
+        await using var world = new World();
+        var (server, postgres) = await world.AddServer(19);
+        await World.Sql(postgres, "postgres", "create database shop", "create database kopie");
+        await World.Sql(postgres, "shop", "create table stand as select i, sha256(i::text::bytea) from generate_series(1, 20000) i");
+        var backup = await world.Backup(server, "shop");
+        using var dump = new MemoryStream();
+        await world.Get<RestoreJob>().CopyDump(backup.Id, dump, World.Ct);
+        dump.Position = 0;
+        await Pipeline.Run([world.Get<PgTools>().Restore(19, postgres.Endpoint, "kopie")], dump, null, World.Ct);
+        Assert.Equal("20000", await World.Read(postgres, "kopie", "select count(*) from stand"));
+
+        var file = Path.Combine(world.Options.BackupFolder, backup.Id, Catalog.DumpFile);
+        var bytes = await File.ReadAllBytesAsync(file, World.Ct);
+        bytes[^1000] ^= 1;
+        await File.WriteAllBytesAsync(file, bytes, World.Ct);
+        await Assert.ThrowsAsync<UserError>(() => world.Get<RestoreJob>().CopyDump(backup.Id, Stream.Null, World.Ct));
     }
 
     [Fact]

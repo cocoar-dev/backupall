@@ -5,8 +5,6 @@ import { useRouter } from 'vue-router';
 import { call, overview, useAction } from '../api';
 import '../charts/reports.css';
 import TimelineChart from '../charts/TimelineChart.vue';
-import { useBackups } from '../components/backups';
-import RestoreSourceDialog, { type Choice } from '../components/RestoreSourceDialog.vue';
 import RulesDialog from '../components/RulesDialog.vue';
 import ServerDialog from '../components/ServerDialog.vue';
 import { count, size, when } from '../format';
@@ -15,7 +13,6 @@ import { type Day, failures, fullDay, growth, kinds, loadSummary, type Source, t
 const act = useAction();
 const dialog = useDialog();
 const router = useRouter();
-const { openBackups } = useBackups();
 const summary = ref<Summary | null>(null);
 watch(overview, async () => { try { summary.value = await loadSummary(); } catch { /* The next look tries again. */ } }, { immediate: true });
 const store = computed(() => overview.value!.store);
@@ -92,10 +89,6 @@ async function backupAll() {
   const sure = await dialog.confirm({ title: 'Alles jetzt sichern?', message: `${count(secured.value.length, 'Quelle wird', 'Quellen werden')} außer der Reihe gesichert. Die Zeitpläne laufen weiter wie gewohnt.`, confirmText: 'Jetzt sichern', cancelText: 'Abbrechen' }).result.catch(() => false);
   if (sure) await act(async () => { for (const id of ids) await call('POST', `/schedules/${id}/run`); }, 'Backups eingereiht.');
 }
-async function restoreSomething() {
-  const choice = await dialog.open<Choice>(RestoreSourceDialog, { title: 'Was wiederherstellen?' }).result.catch(() => undefined);
-  if (choice) await openBackups(choice.serverKey, choice.database);
-}
 const restorable = computed(() => overview.value!.orphans.length > 0 || sources.value.some((s) => s.last));
 const addServer = () => dialog.open(ServerDialog, { title: 'Quelle hinzufügen' });
 </script>
@@ -110,7 +103,7 @@ const addServer = () => dialog.open(ServerDialog, { title: 'Quelle hinzufügen' 
     <div class="row">
       <div class="tight grow head"><h1>{{ title }}</h1><p class="muted">{{ secured.length ? `${of('current').length} von ${count(secured.length, 'gesicherten Quelle ist', 'gesicherten Quellen sind')} aktuell.` : 'Noch ist nichts gesichert.' }}</p></div>
       <CoarButton variant="secondary" icon-start="play" :disabled="!lines.length" @click="backupAll">Jetzt sichern</CoarButton>
-      <CoarButton icon-start="archive-restore" :disabled="!restorable" @click="restoreSomething">Wiederherstellen</CoarButton>
+      <CoarButton icon-start="archive-restore" :disabled="!restorable" @click="router.push({ name: 'restore' })">Wiederherstellen</CoarButton>
     </div>
     <ul v-if="broken.length" class="alert" aria-label="Probleme">
       <li v-for="b in broken" :key="b.key">

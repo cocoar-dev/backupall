@@ -8,7 +8,7 @@ test('from a bucket to files that are put back', async ({ page }) => {
   page.on('pageerror', (e) => errors.push(String(e)));
   const dialog = page.getByRole('dialog');
   const row = page.getByTestId('db-bilder');
-  const line = (name: string) => dialog.getByRole('row').filter({ hasText: name });
+  const line = (name: string) => page.getByRole('row').filter({ hasText: name });
 
   await page.goto('/');
   await page.getByLabel('Passwort', { exact: true }).fill('ein langes passwort');
@@ -44,20 +44,19 @@ test('from a bucket to files that are put back', async ({ page }) => {
   await expect(dialog.getByText('geprüft')).toBeVisible();
   await page.screenshot({ path: `${pictures}/s3-staende.png` });
   await dialog.getByRole('button', { name: 'Dateien' }).click();
-  await dialog.getByRole('button', { name: 'fotos/' }).click();
+  await page.getByRole('button', { name: 'fotos/' }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), line('Übersicht 1.txt').getByRole('button').click()]);
   expect(download.suggestedFilename()).toBe('Übersicht 1.txt');
   expect(await readFile(await download.path(), 'utf8')).toBe('Inhalt von fotos/Übersicht 1.txt');
-  const [zip] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Als ZIP' }).click()]);
+  const [zip] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Als ZIP' }).click()]);
   expect((await readFile(await zip.path())).includes(Buffer.from('fotos/2026/berg.jpg'))).toBe(true);
   await line('2026').locator('.check .coar-checkbox-box').click();
-  await expect(dialog.getByText('2 Dateien,')).toBeVisible();
+  await expect(page.getByText('2 Dateien,')).toBeVisible();
   await page.screenshot({ path: `${pictures}/s3-dateien.png` });
-  await dialog.getByRole('button', { name: 'Zurücklegen…' }).click();
+  await page.getByRole('button', { name: 'In einen Bucket zurücklegen' }).click();
   await page.screenshot({ path: `${pictures}/s3-zurueck.png` });
-  await dialog.getByRole('button', { name: 'Zurücklegen', exact: true }).click();
-  await page.getByRole('link', { name: 'Verlauf' }).click();
-  await expect(page.getByTestId('run-restore-bilder')).toContainText('2 Dateien nach bilder/restore-');
+  await page.getByRole('button', { name: 'Zurücklegen', exact: true }).click();
+  await expect(page.getByText('2 Dateien nach bilder/restore-')).toBeVisible();
 
   await page.getByRole('link', { name: 'Berichte' }).click();
   await expect(page.locator('main')).toContainText('bilder');

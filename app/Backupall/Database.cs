@@ -134,6 +134,7 @@ public sealed partial class Database
     private const string RunColumns = "select id, kind, server_id, server_name, database, status, trigger, created_at, started_at, finished_at, bytes, message, backup_id, detail from run ";
 
     public IReadOnlyList<Run> RecentRuns(int limit) => Query(RunColumns + "order by id desc limit $0", ReadRun, limit);
+    public Run? Run(long id) => Query(RunColumns + "where id = $0", ReadRun, id).FirstOrDefault();
     public IReadOnlyList<Run> OpenRuns() => Query(RunColumns + "where status in ('queued', 'running') order by id", ReadRun);
     public IReadOnlyList<Run> LastBackupRuns() => Query(RunColumns + "where id in (select max(id) from run where kind = 'backup' and status in ('ok', 'failed') group by server_id, database)", ReadRun);
 

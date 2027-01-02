@@ -16,25 +16,26 @@ public sealed class Runner(Database db, Catalog catalog, BackupJob backups, Rest
 
     /// <summary>Queues nothing when the same is waiting or running already.</summary>
     public bool Backup(Server server, string database, string trigger, long? scheduleId) =>
-        Add("backup", server, database, trigger, null, scheduleId?.ToString());
+        Add("backup", server, database, trigger, null, scheduleId?.ToString()) is not null;
 
-    public bool Probe(Server server, Backup backup, string trigger) => Add("probe", server, backup.Manifest.Database, trigger, backup.Manifest.Id, null);
+    public bool Probe(Server server, Backup backup, string trigger) => Add("probe", server, backup.Manifest.Database, trigger, backup.Manifest.Id, null) is not null;
 
-    public bool Restore(Server target, RestoreRequest request) =>
+    /// <summary>The run, or null when one for the same target is open.</summary>
+    public long? Restore(Server target, RestoreRequest request) =>
         Add("restore", target, request.TargetName, "manual", request.BackupId, JsonSerializer.Serialize(request, Json.Web));
 
-    public bool Restore(Server target, BucketRestoreRequest request) =>
+    public long? Restore(Server target, BucketRestoreRequest request) =>
         Add("restore", target, request.Bucket, "manual", request.BackupId, JsonSerializer.Serialize(request, Json.Web));
 
-    private bool Add(string kind, Server server, string database, string trigger, string? backupId, string? detail)
+    private long? Add(string kind, Server server, string database, string trigger, string? backupId, string? detail)
     {
         lock (_adding)
         {
-            if (db.OpenRuns().Any(r => r.Kind == kind && r.ServerId == server.Id && r.Database == database)) return false;
-            db.AddRun(kind, server, database, trigger, backupId, detail);
+            if (db.OpenRuns().Any(r => r.Kind == kind && r.ServerId == server.Id && r.Database == database)) return null;
+            var id = db.AddRun(kind, server, database, trigger, backupId, detail);
+            _signal.Release();
+            return id;
         }
-        _signal.Release();
-        return true;
     }
 
     public void Cancel(long runId)

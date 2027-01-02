@@ -41,7 +41,7 @@ public static class BucketApi
             var target = db.Server(input.TargetServerId);
             if (target.Kind != Server.S3) throw new UserError("Dateien lassen sich nur in einen S3-Speicher zurücklegen.");
             BucketRestoreJob.Check(input);
-            if (!runner.Restore(target, input)) throw new UserError($"Für „{input.Bucket}“ läuft schon ein Restore.");
+            return new { runs = new[] { runner.Restore(target, input) ?? throw new UserError($"Für „{input.Bucket}“ läuft schon ein Restore.") } };
         });
     }
 

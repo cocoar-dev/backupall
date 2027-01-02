@@ -126,6 +126,10 @@ public static class PgServer
     public static async Task<bool> Exists(NpgsqlConnection connection, string database, CancellationToken ct) =>
         (await Query(connection, "select 1 from pg_database where datname = $1", _ => 1, ct, database)).Count > 0;
 
+    /// <summary>How many clients are connected to a database.</summary>
+    public static async Task<int> Connections(NpgsqlConnection connection, string database, CancellationToken ct) =>
+        (await Query(connection, "select count(*)::int from pg_stat_activity where datname = $1 and backend_type = 'client backend'", r => r.GetInt32(0), ct, database))[0];
+
     public static async Task<IReadOnlySet<string>> AvailableExtensions(NpgsqlConnection connection, CancellationToken ct) =>
         (await Query(connection, "select name::text from pg_available_extensions", r => r.GetString(0), ct)).ToHashSet();
 

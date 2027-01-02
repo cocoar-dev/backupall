@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 /** Goes through the app as somebody does who sets it up. tests/e2e.sh starts what it needs. */
@@ -65,23 +66,39 @@ test('from the setup to a restored database', async ({ page }) => {
   await expect(dialog.getByText('geprüft')).toBeVisible({ timeout: 60_000 });
   await page.screenshot({ path: `${pictures}/backups.png` });
   await dialog.getByRole('button', { name: 'Wiederherstellen' }).click();
-  await dialog.getByLabel(/^Zieldatenbank/).fill('kopie');
-  await dialog.getByRole('button', { name: 'Wiederherstellen' }).click();
-  await page.getByRole('link', { name: 'Verlauf' }).click();
-  await expect(page.getByTestId('run-restore-kopie')).toContainText('fertig');
+  await expect(page.getByLabel('Name der neuen Datenbank')).toHaveValue(/^crm_system_\d{8}$/);
+  await page.getByLabel('Name der neuen Datenbank').fill('kopie');
+  await expect(page.getByText('Der Name kopie ist frei')).toBeVisible();
+  await page.screenshot({ path: `${pictures}/restore-ziel.png` });
+  await page.getByRole('button', { name: 'Als neue Datenbank einspielen' }).click();
+  await expect(page.getByText('Wiederhergestellt als „kopie“ auf Prod.')).toBeVisible();
+  await page.screenshot({ path: `${pictures}/restore-fertig.png` });
 
   // Over an existing database, only after its name was typed.
-  await page.getByRole('link', { name: 'Quellen' }).click();
-  await row('crm_system').getByRole('button', { name: '1 Backup' }).click();
-  await dialog.getByRole('button', { name: 'Wiederherstellen' }).click();
-  await dialog.getByLabel(/^Zieldatenbank/).fill('kopie');
-  const overwrite = dialog.getByRole('button', { name: 'Überschreiben' });
-  await expect(overwrite).toBeDisabled();
-  await dialog.getByLabel(/^Zum Überschreiben/).fill('kopie');
+  await page.getByRole('link', { name: 'Wiederherstellen' }).click();
+  await page.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'crm_system (Prod)' }).click();
+  await expect(page.getByRole('radio', { name: /^heute/ })).toBeChecked();
+  await expect(page.getByText('Probe-Restore bestanden')).toBeVisible();
   await page.screenshot({ path: `${pictures}/restore.png` });
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  await page.getByText('Als Datei herunterladen').click();
+  const [dump] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Herunterladen' }).click()]);
+  expect(dump.suggestedFilename()).toMatch(/^crm_system-.*\.dump$/);
+  expect((await readFile(await dump.path())).subarray(0, 5).toString()).toBe('PGDMP');
+  await page.screenshot({ path: `${pictures}/restore-datei.png` });
+  await page.getByText('Eine bestehende ersetzen').click();
+  await page.getByTestId('restore-item').getByRole('combobox').nth(1).click();
+  await page.getByRole('option', { name: 'kopie' }).click();
+  await page.getByRole('button', { name: 'Weiter zum Ersetzen' }).click();
+  const overwrite = dialog.getByRole('button', { name: 'Ersetzen' });
+  await expect(overwrite).toBeDisabled();
+  await dialog.getByLabel(/^Zum Bestätigen/).fill('kopie');
+  await page.screenshot({ path: `${pictures}/restore-ersetzen.png` });
   await overwrite.click();
-  await page.getByRole('link', { name: 'Verlauf' }).click();
   await expect(page.getByText('„kopie“ auf Prod ist ersetzt.')).toBeVisible();
+  await page.getByRole('button', { name: 'Zum Verlauf' }).click();
+  await expect(page.getByTestId('run-restore-kopie').first()).toContainText('fertig');
   await page.screenshot({ path: `${pictures}/verlauf.png` });
 
   await page.getByRole('link', { name: 'Berichte' }).click();
@@ -107,11 +124,17 @@ test('from the setup to a restored database', async ({ page }) => {
   await page.mouse.click(5, 5);
   await page.screenshot({ path: `${pictures}/uebersicht.png` });
   await page.getByRole('button', { name: 'Wiederherstellen' }).click();
-  await dialog.getByRole('combobox').click();
-  await page.getByRole('option', { name: 'crm_system (Prod)' }).click();
-  await dialog.getByRole('button', { name: 'Weiter' }).click();
-  await expect(dialog.getByText('Backups von crm_system')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { level: 1, name: 'Wiederherstellen' })).toBeVisible();
+
+  // Several at once, from the sources.
+  await page.getByRole('link', { name: 'Quellen' }).click();
+  for (const name of ['crm_system', 'crm_kunde1']) await row(name).locator('.check .coar-checkbox-box').click();
+  await page.getByRole('button', { name: 'Wiederherstellen…' }).click();
+  await expect(page.getByRole('heading', { name: '2 Datenbanken wiederherstellen' })).toBeVisible();
+  await expect(page.getByTestId('restore-item')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Als neue Datenbanken einspielen' })).toBeEnabled();
+  await page.screenshot({ path: `${pictures}/restore-mehrere.png` });
+  await page.getByRole('link', { name: 'Übersicht' }).click();
   await page.getByRole('button', { name: 'Jetzt sichern' }).click();
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
 

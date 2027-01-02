@@ -13,6 +13,7 @@ public sealed record ServerInput(string Name, string Host, int Port, string User
 public sealed record RuleInput(string Pattern, long ScheduleId, bool Paused);
 public sealed record ChoiceInput(string[] Databases, string Mode, long? ScheduleId, bool Paused);
 public sealed record DatabasesInput(string[] Databases);
+public sealed record SourcesInput(string ServerKey, string[] Databases);
 public sealed record ScheduleInput(string Name, Times Times, Retention Retention, bool Paused);
 public sealed record IdInput(string Id);
 public sealed record RestoreInput(RestoreRequest[] Items);
@@ -163,7 +164,7 @@ public static partial class Api
             if (input.Databases.FirstOrDefault(d => !known.Contains(d)) is { } unknown) throw new UserError($"Die Datenbank „{unknown}“ gibt es nicht.");
             return new { queued = input.Databases.Count(d => runner.Backup(server, d, "manual", null)) };
         });
-        api.MapPost("/servers/{id:long}/forget", (long id, DatabasesInput input, Database db) => { foreach (var d in input.Databases) db.ForgetDatabase(id, d); });
+        api.MapPost("/sources/remove", (SourcesInput input, Inventory inventory) => inventory.Remove(input.ServerKey, input.Databases));
     }
 
     /// <summary>Also looks into every bucket: a key may list the buckets and still not be allowed to read them.</summary>
@@ -228,7 +229,7 @@ public static partial class Api
                         var run = lastRuns.GetValueOrDefault((s.Id, d.Name));
                         return new
                         {
-                            d.Name, d.Size, d.GoneAt, assignment.State, assignment.ScheduleId, assignment.RuleId, mode = choice?.Mode ?? "auto", paused = choice?.Paused ?? false,
+                            d.Name, size = d.Size == KnownDatabase.SizeUnknown ? (long?)null : d.Size, d.GoneAt, assignment.State, assignment.ScheduleId, assignment.RuleId, mode = choice?.Mode ?? "auto", paused = choice?.Paused ?? false,
                             nextRun = assignment.Active && d.GoneAt is null ? next.GetValueOrDefault(assignment.ScheduleId!.Value) : null,
                             last = have ? Describe(n.Last) : null, backups = have ? n.Count : 0, backupSize = have ? n.Size : 0,
                             error = run?.Status == "failed" ? run.Message : null,

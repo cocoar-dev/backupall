@@ -173,6 +173,17 @@ public sealed class BucketTests(Weed weed) : IClassFixture<Weed>
     }
 
     [Fact]
+    public async Task A_bucket_has_a_size_before_its_first_backup()
+    {
+        await using var world = new World();
+        var server = AddStorage(world);
+        var (bucket, empty) = (await weed.Bucket(("a.txt", "eins"), ("ordner/b.txt", "zwei!")), await weed.Bucket());
+        long Size(string name) => world.Db.Databases(server.Id).Single(d => d.Name == name).Size;
+        Assert.Null(await world.Get<Inventory>().Refresh(server, World.Ct));
+        Assert.Equal((9L, 0L), (Size(bucket), Size(empty)));
+    }
+
+    [Fact]
     public async Task Retention_runs_through_the_queue_and_stops_when_the_bucket_is_suddenly_empty()
     {
         await using var world = new World();
@@ -192,6 +203,10 @@ public sealed class BucketTests(Weed weed) : IClassFixture<Weed>
         await weed.Put(bucket, "a.txt", "zwei");
         Assert.Equal("Alte Backups gelöscht: 1.", (await Night()).Message);
         Assert.Single(Blobs(world));
+        world.Get<Snapshots>().Take(DateTimeOffset.UtcNow);
+        var today = DateTimeOffset.UtcNow.DayIn(world.Db.Zone);
+        var noted = world.Db.Snapshots(today, today).Single();
+        Assert.Equal((Server.S3, 1, world.Catalog.StoredSize("ablage", bucket)), (noted.Kind, noted.Count, noted.Bytes));
 
         await weed.Client.DeleteObjectAsync(bucket, "a.txt");
         var empty = await Night();
@@ -268,6 +283,36 @@ public sealed class BucketTests(Weed weed) : IClassFixture<Weed>
         await Backup(world, server, bucket);
         Assert.Single(Blobs(world));
         Assert.Equal("eins", (await Contents(world, state))["a.txt"]);
+    }
+
+    [Fact]
+    public async Task What_is_gone_from_the_server_can_be_removed_with_its_backups()
+    {
+        await using var world = new World();
+        var server = AddStorage(world);
+        string bucket = await weed.Bucket(("a.txt", "eins")), other = await weed.Bucket(("b.txt", "zwei"));
+        foreach (var name in new[] { bucket, bucket, other }) await Backup(world, server, name);
+        var inventory = world.Get<Inventory>();
+        world.Db.SetDatabases(server.Id, [(bucket, 1), (other, 1)]);
+        world.Db.SetChoices([new(server.Id, bucket, "exclude", null, false)]);
+        Assert.Contains("gibt es auf ablage noch", (await Assert.ThrowsAsync<UserError>(() => inventory.Remove("ablage", [bucket]))).Message);
+
+        world.Db.SetDatabases(server.Id, [(other, 1)]);
+        var probe = world.Db.AddRun("probe", server, bucket, "manual", world.Catalog.Of("ablage", bucket).First().Manifest.Id, null);
+        Assert.Contains("läuft gerade etwas", (await Assert.ThrowsAsync<UserError>(() => inventory.Remove("ablage", [bucket]))).Message);
+        world.Db.EndRun(probe, "cancelled", null, 0, null);
+        Assert.Equal(2, world.Catalog.Of("ablage", bucket).Count());
+
+        await inventory.Remove("ablage", [bucket]);
+        Assert.DoesNotContain(world.Files(), f => f.Contains(bucket));
+        Assert.Equal([other], world.Db.Databases(server.Id).Select(d => d.Name));
+        Assert.Empty(world.Db.Choices(server.Id));
+        Assert.Single(world.Catalog.Of("ablage", other));
+
+        // Backups whose server is no longer set up.
+        world.Db.DeleteServer(server.Id);
+        await inventory.Remove("ablage", [other]);
+        Assert.Equal(["backupall-store.json"], world.Files());
     }
 
     /// <summary>The commands of docs/notfall.md.</summary>

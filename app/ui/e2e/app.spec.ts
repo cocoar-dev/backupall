@@ -17,6 +17,7 @@ test('from the setup to a restored database', async ({ page }) => {
   await page.getByText('außerhalb des NAS gespeichert').click();
   await page.getByRole('button', { name: 'Weiter' }).click();
 
+  await expect(page.getByRole('heading', { name: 'Was soll gesichert werden?' })).toBeVisible();
   await page.getByRole('button', { name: 'Quelle hinzufügen' }).click();
   await dialog.getByLabel('Name', { exact: true }).fill('Prod');
   await dialog.getByLabel('Adresse').fill('quelle');
@@ -27,19 +28,21 @@ test('from the setup to a restored database', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Verbindung testen' }).click();
   await expect(dialog.getByText(/PostgreSQL 18\.\S+, 5 Datenbanken/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('region', { name: 'Nicht gesichert' })).toContainText('4 Datenbanken');
+  await page.getByRole('link', { name: 'Quellen' }).click();
   await expect(row('shelf')).toContainText('nicht gesichert');
 
   await page.getByRole('button', { name: 'Regeln' }).click();
-  await dialog.getByLabel('Muster').fill('modgud_*');
-  await expect(dialog.getByTestId('hits')).toContainText('3 Treffer: modgud_kunde1, modgud_system, modgud_test');
+  await dialog.getByLabel('Muster').fill('crm_*');
+  await expect(dialog.getByTestId('hits')).toContainText('3 Treffer: crm_kunde1, crm_system, crm_test');
   await page.screenshot({ path: `${pictures}/regeln.png` });
   await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await expect(row('modgud_system')).toContainText('Nächtlich · modgud_*');
+  await expect(row('crm_system')).toContainText('Nächtlich · crm_*');
 
-  await expect(row('modgud_test').getByRole('checkbox', { name: 'modgud_test auswählen' })).toHaveCount(1);
-  await row('modgud_test').locator('.check .coar-checkbox-box').click();
+  await expect(row('crm_test').getByRole('checkbox', { name: 'crm_test auswählen' })).toHaveCount(1);
+  await row('crm_test').locator('.check .coar-checkbox-box').click();
   await page.getByRole('button', { name: 'Ausnehmen' }).click();
-  await expect(row('modgud_test')).toContainText('ausgenommen');
+  await expect(row('crm_test')).toContainText('ausgenommen');
 
   await page.getByRole('link', { name: 'Zeitpläne' }).click();
   await page.getByRole('button', { name: 'Bearbeiten' }).click();
@@ -53,11 +56,11 @@ test('from the setup to a restored database', async ({ page }) => {
   await page.getByRole('button', { name: 'Jetzt sichern' }).click();
 
   await page.getByRole('link', { name: 'Quellen' }).click();
-  for (const name of ['modgud_system', 'modgud_kunde1']) await expect(row(name).getByRole('button', { name: '1 Backup' })).toBeVisible();
-  await expect(row('modgud_test').getByRole('button', { name: /Backup/ })).toHaveCount(0);
+  for (const name of ['crm_system', 'crm_kunde1']) await expect(row(name).getByRole('button', { name: '1 Backup' })).toBeVisible();
+  await expect(row('crm_test').getByRole('button', { name: /Backup/ })).toHaveCount(0);
   await page.screenshot({ path: `${pictures}/datenbanken.png` });
 
-  await row('modgud_system').getByRole('button', { name: '1 Backup' }).click();
+  await row('crm_system').getByRole('button', { name: '1 Backup' }).click();
   await dialog.getByRole('button', { name: 'Jetzt proben' }).click();
   await expect(dialog.getByText('geprüft')).toBeVisible({ timeout: 60_000 });
   await page.screenshot({ path: `${pictures}/backups.png` });
@@ -69,7 +72,7 @@ test('from the setup to a restored database', async ({ page }) => {
 
   // Over an existing database, only after its name was typed.
   await page.getByRole('link', { name: 'Quellen' }).click();
-  await row('modgud_system').getByRole('button', { name: '1 Backup' }).click();
+  await row('crm_system').getByRole('button', { name: '1 Backup' }).click();
   await dialog.getByRole('button', { name: 'Wiederherstellen' }).click();
   await dialog.getByLabel(/^Zieldatenbank/).fill('kopie');
   const overwrite = dialog.getByRole('button', { name: 'Überschreiben' });
@@ -81,16 +84,71 @@ test('from the setup to a restored database', async ({ page }) => {
   await expect(page.getByText('„kopie“ auf Prod ist ersetzt.')).toBeVisible();
   await page.screenshot({ path: `${pictures}/verlauf.png` });
 
+  await page.getByRole('link', { name: 'Berichte' }).click();
+  await expect(page.getByText('100 %')).toBeVisible();
+  await page.getByRole('region', { name: 'Größte Quellen' }).getByText('crm_system').waitFor();
+  await page.screenshot({ path: `${pictures}/berichte.png` });
+  await page.getByRole('link', { name: 'Monatsbericht' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('alle Backups erfolgreich');
+  const file = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Läufe als CSV' }).click();
+  expect((await file).suggestedFilename()).toMatch(/^backupall-.*\.csv$/);
+
+  await page.getByRole('link', { name: 'Übersicht' }).click();
+  await expect(page.getByText('2 von 2 gesicherten Quellen sind aktuell.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Nicht gesichert' })).toContainText('kopie und shelf');
+  const shield = page.getByRole('region', { name: 'Schutz der Quellen' });
+  await expect(shield).toContainText('Nächtlich, 2 Datenbanken');
+  await expect(shield.locator('.strand .ok')).toHaveCount(1);
+  const night = page.getByRole('region', { name: 'Letzte 24 Stunden' });
+  await night.locator('[aria-roledescription]').focus();
+  await page.keyboard.press('End');
+  await expect(night.locator('.tip')).toContainText('fertig');
+  await page.mouse.click(5, 5);
+  await page.screenshot({ path: `${pictures}/uebersicht.png` });
+  await page.getByRole('button', { name: 'Wiederherstellen' }).click();
+  await dialog.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'crm_system (Prod)' }).click();
+  await dialog.getByRole('button', { name: 'Weiter' }).click();
+  await expect(dialog.getByText('Backups von crm_system')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Jetzt sichern' }).click();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+
   await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByText('Regelmäßiger Probe-Restore').click();
   await expect(page.getByTestId('next-runs')).toContainText('10:00');
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Einstellungen gespeichert.')).toBeVisible();
   await page.screenshot({ path: `${pictures}/einstellungen.png` });
+
+  // The app itself plays the service that takes the messages.
+  await page.getByRole('link', { name: 'Meldungen' }).click();
+  await page.getByRole('button', { name: 'Kanal hinzufügen' }).click();
+  await dialog.getByRole('button', { name: 'Webhook' }).click();
+  await dialog.getByLabel('Adresse').fill('http://127.0.0.1:8080/api/gibt-es-nicht');
+  await dialog.getByRole('button', { name: 'Testen' }).click();
+  await expect(dialog.getByText(/antwortet mit dem Fehler/)).toBeVisible();
+  await dialog.getByLabel('Adresse').fill('http://127.0.0.1:8080/api/logout');
+  await dialog.getByRole('button', { name: 'Testen' }).click();
+  await expect(dialog.getByText('Die Testmeldung ist verschickt.')).toBeVisible();
+  await page.screenshot({ path: `${pictures}/kanal.png` });
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByTestId('channel-Webhook')).toContainText('an 127.0.0.1:8080');
+  await page.getByTestId('channel-Webhook').getByRole('button', { name: 'Testen' }).click();
+  await expect(page.getByTestId('channel-Webhook')).toContainText('Zuletzt angekommen');
+  await page.screenshot({ path: `${pictures}/meldungen.png` });
+
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto('/');
-  await expect(row('modgud_system')).toBeVisible();
-  expect(await page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+  const over = () => page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth);
+  for (const [path, seen] of [['/', 'Schutz der Quellen'], ['/berichte', 'Größte Quellen']] as const) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: seen })).toBeVisible();
+    expect(await over()).toBe(0);
+  }
+  await page.goto('/quellen');
+  await expect(row('crm_system')).toBeVisible();
+  expect(await over()).toBe(0);
   await expect(row('kopie')).toBeVisible();
   await page.screenshot({ path: `${pictures}/schmal.png` });
   await page.getByRole('menuitem', { name: 'Abmelden' }).click();

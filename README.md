@@ -5,6 +5,8 @@ Sichert PostgreSQL-Datenbanken und die Dateien von S3-Speichern und spielt sie w
 - **Nach Zeitplan sichern**, mit einer Aufbewahrung, die alte Backups erst nach einem neuen, gelungenen entfernt
 - **Verschlüsselt ablegen**, in einfachen Ordnern, die sich auch ohne die App einspielen lassen
 - **Prüfen**: Jedes Backup wird zurückgelesen, auf Wunsch auch probeweise eingespielt
+- **Melden**, wenn ein Backup scheitert oder ausbleibt: über Home Assistant, E-Mail oder einen Webhook
+- **Überblicken**: was gesichert ist und was nicht, dazu Berichte über Speicher, Dauer und Erfolg
 - **Wiederherstellen**: Eine Datenbank bleibt unberührt, bis die neue vollständig ist. Dateien lassen sich einzeln herunterladen oder in den Bucket zurücklegen
 
 Von einem Bucket wird nur kopiert, was neu oder geändert ist, und trotzdem ist jeder Stand vollständig. Alles läuft in einem Container, auch die Werkzeuge von PostgreSQL 17, 18 und 19.

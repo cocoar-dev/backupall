@@ -3,6 +3,7 @@ import { CoarButton, CoarCheckbox, CoarNotice, CoarTable, CoarTag, useDialog } f
 import { computed, ref } from 'vue';
 import { type Backup, call, type DatabaseRow, overview, type Server, useAction } from '../api';
 import { count, describeTimes, size, when } from '../format';
+import { useRemoval } from './backups';
 import ChoiceDialog from './ChoiceDialog.vue';
 import RulesDialog from './RulesDialog.vue';
 import ServerDialog from './ServerDialog.vue';
@@ -11,6 +12,7 @@ const props = defineProps<{ server: Server; databases: DatabaseRow[] }>();
 const emit = defineEmits<{ backups: [string]; restore: [Backup[]] }>();
 const act = useAction();
 const dialog = useDialog();
+const removal = useRemoval();
 
 const s3 = computed(() => props.server.kind === 's3');
 const progress = (d: DatabaseRow) => { const r = running(d)!; return r.total ? `${r.done} von ${r.total}` : r.bytes ? size(r.bytes) : ''; };
@@ -55,6 +57,9 @@ async function pause(paused: boolean) {
 async function backup() {
   if (await act(() => call('POST', `/servers/${props.server.id}/backup`, { databases: present.value }), 'Backup eingereiht.')) pickAll(false);
 }
+async function remove(rows: DatabaseRow[]) {
+  if (await removal(props.server.key, rows)) for (const d of rows) pick(d.name, false);
+}
 </script>
 
 <template>
@@ -70,18 +75,19 @@ async function backup() {
       <div v-if="server.rules.length" class="row small">
         <CoarTag v-for="rule in server.rules" :key="rule.id" size="s" :variant="rule.paused ? 'neutral' : 'accent'">{{ rule.pattern }} → {{ rule.paused ? 'pausiert' : schedule(rule.scheduleId)?.name }} · {{ hits(rule.id) }}</CoarTag>
       </div>
-      <p v-else class="muted small">Noch keine Regel. Mit einer Regel wie <code>{{ s3 ? '*' : 'modgud_*' }}</code> sind auch künftige {{ s3 ? 'Buckets' : 'Datenbanken' }} automatisch dabei.</p>
+      <p v-else class="muted small">Noch keine Regel. Mit einer Regel wie <code>{{ s3 ? '*' : 'crm_*' }}</code> sind auch künftige {{ s3 ? 'Buckets' : 'Datenbanken' }} automatisch dabei.</p>
     </header>
-    <div v-if="selected.length" class="row bulk" role="toolbar" aria-label="Aktionen für die Auswahl">
+    <div v-if="selected.length" class="over"><div class="bulk" role="toolbar" aria-label="Aktionen für die Auswahl">
       <strong>{{ selected.length }} ausgewählt</strong>
-      <CoarButton size="s" icon-start="play" :disabled="!present.length" @click="backup">Jetzt sichern</CoarButton>
+      <CoarButton v-if="present.length" size="s" icon-start="play" @click="backup">Jetzt sichern</CoarButton>
+      <CoarButton v-else variant="danger" size="s" icon-start="trash-2" @click="remove(selected)">Entfernen…</CoarButton>
       <CoarButton variant="secondary" size="s" icon-start="calendar-clock" @click="choose">Zeitplan…</CoarButton>
       <CoarButton variant="secondary" size="s" @click="set({ mode: 'auto' }, 'Folgt wieder den Regeln.')">Nach Regeln</CoarButton>
       <CoarButton variant="secondary" size="s" icon-start="ban" @click="set({ mode: 'exclude' }, 'Ausgenommen.')">Ausnehmen</CoarButton>
       <CoarButton v-if="selected.some((d) => !d.paused)" variant="secondary" size="s" icon-start="pause" @click="pause(true)">Pausieren</CoarButton>
       <CoarButton v-if="selected.some((d) => d.paused)" variant="secondary" size="s" icon-start="play" @click="pause(false)">Fortsetzen</CoarButton>
       <CoarButton v-if="!s3" variant="secondary" size="s" icon-start="archive-restore" :disabled="!selected.every((d) => d.last)" @click="emit('restore', selected.map((d) => d.last!))">Wiederherstellen…</CoarButton>
-    </div>
+    </div></div>
     <div class="scroll">
       <CoarTable compact variant="plain">
         <thead><tr>
@@ -92,7 +98,7 @@ async function backup() {
           <tr v-for="d in databases" :key="d.name" :data-testid="`db-${d.name}`">
             <td class="check"><CoarCheckbox size="s" :model-value="picked.has(d.name)" :label="`${d.name} auswählen`" @update:model-value="(on: boolean) => pick(d.name, on)" /></td>
             <td class="name">{{ d.name }} <CoarTag v-if="d.goneAt" size="s" variant="warning">nicht mehr am Server</CoarTag></td>
-            <td class="number nowrap">{{ s3 && !d.last ? '–' : size(d.size) }}</td>
+            <td class="number nowrap">{{ d.size === null ? '–' : size(d.size) }}</td>
             <td>
               <span v-if="d.state === 'rule'">{{ schedule(d.scheduleId)?.name }} <span class="muted">· {{ pattern(d) }}</span></span>
               <span v-else-if="d.state === 'manual'">{{ schedule(d.scheduleId)?.name }} <span class="muted">· von Hand</span></span>
@@ -112,7 +118,7 @@ async function backup() {
             <td class="nowrap muted" :title="d.nextRun ? describeTimes(schedule(d.scheduleId)!.times) : ''">{{ d.nextRun ? when(d.nextRun) : '–' }}</td>
             <td><div class="actions">
               <CoarButton v-if="d.backups" variant="ghost" size="s" @click="emit('backups', d.name)">{{ s3 ? count(d.backups, 'Stand', 'Stände') : count(d.backups, 'Backup', 'Backups') }}</CoarButton>
-              <CoarButton v-else-if="d.goneAt" variant="ghost" size="s" @click="act(() => call('POST', `/servers/${server.id}/forget`, { databases: [d.name] }))">Vergessen</CoarButton>
+              <CoarButton v-if="d.goneAt" variant="ghost" size="s" icon-start="trash-2" :aria-label="`${d.name} entfernen`" @click="remove([d])" />
             </div></td>
           </tr>
         </tbody>
@@ -125,7 +131,10 @@ async function backup() {
 <style scoped>
 .head { gap: 10px; }
 .head .grow { flex-basis: 200px; }
-.bulk { padding: 10px 16px; background: var(--coar-background-accent-tertiary); }
+/* Lies over the head of the table, beside the box that selects all: nothing moves, and it stays in sight in a long list. */
+.over { position: sticky; top: 0; z-index: 1; height: 0; }
+.bulk { display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: 48px; margin-left: 48px; padding: 0 16px 0 8px; overflow-x: auto; white-space: nowrap; border-radius: 6px 0 0 6px; background: var(--coar-background-accent-tertiary); }
+.bulk > * { flex: none; }
 .check { width: 36px; }
 .number { text-align: right; }
 .name { font-weight: 500; overflow-wrap: anywhere; min-width: 150px; }

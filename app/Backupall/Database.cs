@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 namespace Backupall;
 
 /// <summary>What the app itself keeps: servers, rules, schedules and the history of runs. Backups are not in it, see <see cref="Catalog"/>.</summary>
-public sealed class Database
+public sealed partial class Database
 {
     private readonly string _connection;
 
@@ -31,6 +31,9 @@ public sealed class Database
               server_name text not null, database text not null, status text not null, trigger text not null, created_at text not null, started_at text,
               finished_at text, bytes integer not null default 0, message text, backup_id text, detail text);
             create index if not exists run_status on run (status);
+            create index if not exists run_created on run (created_at);
+            create table if not exists snapshot (day text not null, server_key text not null, database text not null, kind text not null,
+              count integer not null, bytes integer not null, primary key (day, server_key, database)) without rowid;
             """);
         AddColumn("server", "kind", "text not null default 'postgres'");
         AddColumn("server", "region", "text");
@@ -148,8 +151,8 @@ public sealed class Database
 
     // Access
 
-    private static string? Text(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
-    private static DateTimeOffset? Time(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : DateTimeOffset.Parse(r.GetString(i), CultureInfo.InvariantCulture);
+    internal static string? Text(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+    internal static DateTimeOffset? Time(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : DateTimeOffset.Parse(r.GetString(i), CultureInfo.InvariantCulture);
 
     private SqliteConnection Open()
     {
@@ -168,7 +171,7 @@ public sealed class Database
         return command;
     }
 
-    private List<T> Query<T>(string sql, Func<SqliteDataReader, T> read, params object?[] values)
+    internal List<T> Query<T>(string sql, Func<SqliteDataReader, T> read, params object?[] values)
     {
         using var connection = Open();
         using var command = Command(connection, null, sql, values);
@@ -178,21 +181,21 @@ public sealed class Database
         return rows;
     }
 
-    private void Execute(string sql, params object?[] values)
+    internal void Execute(string sql, params object?[] values)
     {
         using var connection = Open();
         using var command = Command(connection, null, sql, values);
         command.ExecuteNonQuery();
     }
 
-    private long Insert(string sql, params object?[] values)
+    internal long Insert(string sql, params object?[] values)
     {
         using var connection = Open();
         using var command = Command(connection, null, sql + " returning id", values);
         return (long)command.ExecuteScalar()!;
     }
 
-    private void InTransaction(Action<Action<string, object?[]>> work)
+    internal void InTransaction(Action<Action<string, object?[]>> work)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction();

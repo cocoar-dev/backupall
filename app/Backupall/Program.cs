@@ -10,6 +10,8 @@ var options = new Options(Folder("BACKUPALL_DATA", "/data"), Folder("BACKUPALL_B
 builder.Services.AddBackupall(options);
 builder.Services.AddHostedService(s => s.GetRequiredService<Runner>());
 builder.Services.AddHostedService(s => s.GetRequiredService<Scheduler>());
+builder.Services.AddHostedService(s => s.GetRequiredService<Notifier>());
+builder.Services.AddHostedService(s => s.GetRequiredService<Snapshots>());
 builder.Services.AddDataProtection().SetApplicationName("backupall").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(options.DataFolder, "session-keys")));
 builder.Services.AddAuthorization();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
@@ -56,6 +58,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 Api.Map(app);
 BucketApi.Map(app);
+NotificationApi.Map(app);
+Reports.Map(app);
 app.MapFallbackToFile("index.html");
 app.Run();
 
@@ -65,5 +69,7 @@ public static class Setup
         .AddSingleton(options)
         .AddSingleton<IBackupStore>(new FolderStore(options.BackupFolder))
         .AddSingleton<Database>().AddSingleton<Secrets>().AddSingleton<Catalog>().AddSingleton<StoreState>().AddSingleton<PgTools>()
-        .AddSingleton<BackupJob>().AddSingleton<RestoreJob>().AddSingleton<BucketJob>().AddSingleton<BucketRestoreJob>().AddSingleton<Inventory>().AddSingleton<Runner>().AddSingleton<Scheduler>();
+        .AddSingleton<BackupJob>().AddSingleton<RestoreJob>().AddSingleton<BucketJob>().AddSingleton<BucketRestoreJob>().AddSingleton<Inventory>().AddSingleton<Runner>().AddSingleton<Scheduler>()
+        .AddSingleton<NotificationStore>().AddSingleton<NotificationSender>().AddSingleton<Notifier>()
+        .AddSingleton<Snapshots>().AddSingleton<Reports>();
 }

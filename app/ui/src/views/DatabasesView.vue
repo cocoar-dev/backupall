@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { CoarButton, CoarNotice, CoarSegmentedControl, CoarTag, CoarTextInput, useDialog } from '@cocoar/vue-ui';
 import { computed, ref } from 'vue';
-import { type Backup, type DatabaseRow, overview, type Server } from '../api';
-import BackupsDialog from '../components/BackupsDialog.vue';
-import BucketFilesDialog from '../components/BucketFilesDialog.vue';
-import RestoreDialog from '../components/RestoreDialog.vue';
+import { type DatabaseRow, overview, type Server } from '../api';
 import ServerDialog from '../components/ServerDialog.vue';
 import ServerPanel from '../components/ServerPanel.vue';
+import { useBackups, useRemoval } from '../components/backups';
 import { count, size, when } from '../format';
 
 const dialog = useDialog();
@@ -27,12 +25,8 @@ const shown = (server: Server) => server.databases.filter((d) => d.name.toLowerC
   && (filter.value === 'all' || (filter.value === 'open' ? isGap(d) : isFailed(d))));
 
 const addServer = () => dialog.open(ServerDialog, { title: 'Quelle hinzufügen' });
-const restore = (backups: Backup[]) => dialog.open(RestoreDialog, { title: 'Wiederherstellen', closeOnBackdropClick: false }, { backups });
-async function openBackups(serverKey: string, database: string) {
-  const chosen = await dialog.open<Backup>(BackupsDialog, { title: `Backups von ${database}`, size: 'xl' }, { serverKey, database }).result.catch(() => undefined);
-  if (chosen?.bucket) dialog.open(BucketFilesDialog, { title: `${database}, Stand ${when(chosen.createdAt)}`, size: 'xl', closeOnBackdropClick: false }, { backup: chosen });
-  else if (chosen) restore([chosen]);
-}
+const { restore, openBackups } = useBackups();
+const remove = useRemoval();
 </script>
 
 <template>
@@ -60,6 +54,7 @@ async function openBackups(serverKey: string, database: string) {
           <strong>{{ orphan.database }}</strong><CoarTag size="s">{{ orphan.serverName }}</CoarTag>
           <span class="muted grow">{{ count(orphan.backups, 'Backup', 'Backups') }}, {{ size(orphan.backupSize) }}, zuletzt {{ when(orphan.last.createdAt) }}</span>
           <CoarButton variant="secondary" size="s" @click="openBackups(orphan.serverKey, orphan.database)">Backups</CoarButton>
+          <CoarButton variant="ghost" size="s" icon-start="trash-2" :aria-label="`${orphan.database} entfernen`" @click="remove(orphan.serverKey, [{ ...orphan, name: orphan.database }])" />
         </li>
       </ul>
     </section>
